@@ -155,10 +155,12 @@ export interface ConsultInput {
     prescriptions: Affinity.ConsultPrescriptionInput[];
     /** The shipping option and destination. */
     shipping: ConsultInput.Shipping;
-    /** The patient's intake answers, 1 to 150, each with its own id. Each missing required answer returns 422 invalid_order with one issue at intake, code required, that names the id. */
+    /** The patient's answers to your intake questions, at most 150, each with its own id. Affinity requires no question and no answer: send the questions you ask, and the clinician reads them. Send an empty list for none. */
     intake: Affinity.ConsultIntakeAnswerInput[];
     /** The patient's question for the clinician. Null or omitted: none. */
     patientQuestion?: string | null;
+    /** Who talks to the patient about the clinician's messages. Omitted: affinity. affinity: Affinity emails and texts the patient a link to its own messages page. platform: your app shows the conversation to the patient through the consult's messages routes and webhooks, and Affinity never contacts the patient about it: no email, text or link. Set it on every consult; it cannot change after filing. Either way, shipping emails for the approved order follow patient.shippingUpdates and your platform's Shipping updates for new orders setting. */
+    patientContact?: ConsultInput.PatientContact;
 }
 
 export namespace ConsultInput {
@@ -170,4 +172,11 @@ export namespace ConsultInput {
         optionId: string;
         destination?: Affinity.ShippingDestinationInput | undefined;
     }
+
+    /** Who talks to the patient about the clinician's messages. Omitted: affinity. affinity: Affinity emails and texts the patient a link to its own messages page. platform: your app shows the conversation to the patient through the consult's messages routes and webhooks, and Affinity never contacts the patient about it: no email, text or link. Set it on every consult; it cannot change after filing. Either way, shipping emails for the approved order follow patient.shippingUpdates and your platform's Shipping updates for new orders setting. */
+    export const PatientContact = {
+        Affinity: "affinity",
+        Platform: "platform",
+    } as const;
+    export type PatientContact = (typeof PatientContact)[keyof typeof PatientContact];
 }

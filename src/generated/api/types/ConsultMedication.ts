@@ -18,4 +18,6 @@ export interface ConsultMedication {
     quantityUnit: string | null;
     /** What the pharmacy dispenses for one price, or null when the complete fill is unknown. */
     fill: Affinity.Fill | null;
+    /** The vials or bottles a kit holds, in the order they are used, as the catalog states them now: `fill` is one of them. Null for a medication that is not a kit. */
+    kit: Affinity.Kit | null;
 }

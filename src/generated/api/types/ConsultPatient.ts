@@ -7,7 +7,7 @@ import type * as Affinity from "../index.js";
  */
 export interface ConsultPatient {
     address: Affinity.Address;
-    /** The reported allergies; an empty list means no new allergies reported. */
+    /** The reported allergies; an empty list means no known allergies. */
     allergies: Affinity.Allergy[];
     /** The patient's birth date in YYYY-MM-DD format. */
     dateOfBirth: string;

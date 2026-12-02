@@ -313,6 +313,70 @@ describe("requests", () => {
       `GET /v1/consults/${id("cns")}/prescription`,
     ]);
   });
+
+  test("consults.list sends updatedAfter as given", async () => {
+    const page = {
+      object: "list",
+      url: "/v1/consults",
+      data: [],
+      hasMore: false,
+      nextCursor: null,
+    };
+    const { client, calls } = recorded([json(page)]);
+    await client.consults.list({ updatedAfter: "2026-12-01T11:59:59.999999999Z" });
+    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({
+      updatedAfter: "2026-12-01T11:59:59.999999999Z",
+    });
+  });
+
+  test("consult messages and attachments use the consult's path; a message sends its key", async () => {
+    const page = {
+      object: "list",
+      url: `/v1/consults/${id("cns")}/messages`,
+      data: [],
+      hasMore: false,
+      nextCursor: null,
+    };
+    const { client, calls } = recorded([
+      json({ id: id("csatt"), uploadUrl: "https://uploads.example.test/1" }),
+      json({ id: id("csatt") }),
+      json({ id: id("csmsg") }),
+      json(page),
+      json({ id: id("csmsg") }),
+    ]);
+    await client.consults.createAttachment({
+      consultId: id("cns"),
+      fileName: "label.pdf",
+      contentType: "application/pdf",
+      byteSize: 2048,
+    });
+    await client.consults.checkAttachment({ consultId: id("cns"), attachmentId: id("csatt") });
+    await client.consults.createMessage({
+      consultId: id("cns"),
+      idempotencyKey: "message-1",
+      body: "Your order is on its way.",
+      attachments: [id("csatt")],
+    });
+    await client.consults.listMessages({ consultId: id("cns"), limit: 5 });
+    await client.consults.getMessage({ consultId: id("cns"), messageId: id("csmsg") });
+    expect(calls.map((c) => `${c.method} ${c.url.pathname}${c.url.search}`)).toEqual([
+      `POST /v1/consults/${id("cns")}/attachments`,
+      `POST /v1/consults/${id("cns")}/attachments/${id("csatt")}/check`,
+      `POST /v1/consults/${id("cns")}/messages`,
+      `GET /v1/consults/${id("cns")}/messages?limit=5`,
+      `GET /v1/consults/${id("cns")}/messages/${id("csmsg")}`,
+    ]);
+    expect(calls[0]!.body).toEqual({
+      fileName: "label.pdf",
+      contentType: "application/pdf",
+      byteSize: 2048,
+    });
+    expect(calls[2]!.headers.get("idempotency-key")).toBe("message-1");
+    expect(calls[2]!.body).toEqual({
+      body: "Your order is on its way.",
+      attachments: [id("csatt")],
+    });
+  });
 });
 
 describe("pagination", () => {
@@ -479,7 +543,7 @@ test("the client has a method for every operation in the contract", async () => 
     return typeof client[resource!]?.[method!] !== "function";
   });
   expect(missing).toEqual([]);
-  expect(Object.keys(generation.operations)).toHaveLength(22);
+  expect(Object.keys(generation.operations)).toHaveLength(27);
 });
 
 test("every enum value in the contract is in the generated code", async () => {

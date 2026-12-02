@@ -405,6 +405,16 @@ try {
     Affinity.NotFoundError,
     () => client.consults.prescription({ consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc" }),
   );
+  await check(
+    "consults.list updatedAfter",
+    () => client.consults.list({ limit: 5, updatedAfter: "2026-11-01T00:00:00.000000001Z" }),
+    (p) => `${p.data.length}`,
+  );
+  await refused(
+    "consults.listMessages for an unknown consult raises NotFoundError",
+    Affinity.NotFoundError,
+    () => client.consults.listMessages({ consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc" }),
+  );
 
   if (webhookUrl) {
     const endpoint = await check(

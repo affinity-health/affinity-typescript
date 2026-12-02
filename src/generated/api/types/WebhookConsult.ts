@@ -14,12 +14,12 @@ export interface WebhookConsult {
     orderId: string | null;
     /** The practice's public identifier. */
     practiceId: string;
-    /** The clinician's decision. */
+    /** The clinician's decision. New values may be added: for a value you do not know, read the consult with GET /v1/consults/{consultId}. */
     status: WebhookConsult.Status;
 }
 
 export namespace WebhookConsult {
-    /** The clinician's decision. */
+    /** The clinician's decision. New values may be added: for a value you do not know, read the consult with GET /v1/consults/{consultId}. */
     export const Status = {
         Approved: "approved",
         Declined: "declined",

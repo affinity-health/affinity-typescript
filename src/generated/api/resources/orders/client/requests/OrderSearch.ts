@@ -2,7 +2,10 @@
 
 /**
  * @example
- *     {}
+ *     {
+ *         limit: 25,
+ *         query: "Jane Doe"
+ *     }
  */
 export interface OrderSearch {
     /** Maximum records per page, from 1 to 100. Defaults to 25. */

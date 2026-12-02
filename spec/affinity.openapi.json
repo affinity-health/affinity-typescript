@@ -13,7 +13,7 @@
       "url": "https://affinityrx.com/legal/terms"
     },
     "termsOfService": "https://affinityrx.com/legal/terms",
-    "description": "Affinity API for platforms and practices that order from the pharmacy network. If a response or a page is wrong or unclear, send `POST /v1/feedback` with an `Idempotency-Key`, a short message and the `requestId` from the response. Do not include patient information."
+    "description": "Affinity API for platforms and practices that order from the pharmacy network. Send `POST /v1/feedback` with an `Idempotency-Key` and a short `message`. For a documentation problem, include `pageUrl`. For an API problem, include `requestId` if you have it. Do not include patient information."
   },
   "paths": {
     "/v1/account": {
@@ -550,7 +550,7 @@
           "required": true,
           "description": "Send the JSON body with Content-Type: application/json."
         },
-        "description": "Files the patient's proposed prescriptions and intake for a clinician of the network that reviews your platform's consults in this mode. Only a platform API key files consults: another key returns 403 forbidden, and a platform with no network linked in the key's mode returns 403 network_not_linked. The prescriptions are checked as a signed order with the same lines would be now (catalog, quantities, refills, requirements, shipping and price), so the consult is refused now for what its order would be refused for. A medication that the practice's catalog does not list in the key's mode returns 422 medication_not_visible. Every other broken rule returns one 422 invalid_order with one issue for each problem: an empty answer, a repeated intake id, a schedule rule, a patient in one of the network's live-visit states (live_visit_required at patient.address.state), each missing required answer (required at intake, naming the id) and the order's own rules. A Live consult needs its payer's payment method or covering credit, or it returns 409 payment_method_required. Send an Idempotency-Key: a retry with the same key and body returns the consult with its current status and 200; the same key with a different body returns 409 idempotency_key_reused. A used externalConsultId returns 409 consult_already_exists with data.consultId. In Test mode, a first prescription's notes that start with test_consult_approve or test_consult_decline make a test clinician approve or decline the consult at once; Live never does this. A clinician decides a Live consult, and the consult.approved or consult.declined event tells you.",
+        "description": "Files the patient's proposed prescriptions and intake for a clinician of the network that reviews your platform's consults in this mode. Only a platform API key files consults: another key returns 403 forbidden, and a platform with no network linked in the key's mode returns 403 network_not_linked. The prescriptions are checked as a signed order with the same lines would be now (catalog, quantities, refills, requirements, shipping and price), so the consult is refused now for what its order would be refused for. A medication that the practice's catalog does not list in the key's mode returns 422 medication_not_visible. Every other broken rule returns one 422 invalid_order with one issue for each problem: an empty answer, a repeated intake id, a schedule rule, a patient in one of the network's blocked states (live_visit_required at patient.address.state) and the order's own rules. Affinity requires no intake question: the clinician reads the answers you send. A Live consult whose payer pays each order itself needs that payer's payment method or credit that covers the order, or it returns 409 payment_method_required; a payer that Affinity bills by invoice needs neither. Send an Idempotency-Key: a retry with the same key and body returns the consult with its current status and 200; the same key with a different body returns 409 idempotency_key_reused. A used externalConsultId returns 409 consult_already_exists with data.consultId. In Test mode, a first prescription's notes that start with test_consult_approve or test_consult_decline make a test clinician approve or decline the consult at once; Live never does this. A clinician decides a Live consult, and the consult.approved or consult.declined event tells you.",
         "summary": "File a consult for a network clinician"
       },
       "get": {
@@ -566,7 +566,8 @@
               "description": "Maximum records per page, from 1 to 100. Defaults to 25.",
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 100,
+              "default": 25
             },
             "required": false,
             "description": "Maximum records per page, from 1 to 100. Defaults to 25."
@@ -622,6 +623,17 @@
             },
             "required": false,
             "description": "Match the external consult ID exactly, including case. Combine with practiceId when your platform reuses IDs across practices."
+          },
+          {
+            "name": "updatedAfter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Return consults whose updatedAt is strictly later than this ISO 8601 timestamp. Sorting stays by creation time and ID. Keep this cutoff unchanged while paging."
+            },
+            "required": false,
+            "description": "Return consults whose updatedAt is strictly later than this ISO 8601 timestamp. Sorting stays by creation time and ID. Keep this cutoff unchanged while paging."
           },
           {
             "description": "The dated API version this request is written against.",
@@ -826,7 +838,7 @@
             }
           }
         },
-        "description": "List the consults accessible to your API key in the current mode, newest first. Each row is the consult without its intake answers: read one consult for those. externalConsultId matches exactly, including case. Keep filters fixed while paging.",
+        "description": "List the consults accessible to your API key in the current mode, newest first. Each row is the consult without its intake answers: read one consult for those. externalConsultId matches exactly, including case. `updatedAfter` accepts an ISO 8601 timestamp with a timezone and returns strictly later updates. Keep filters fixed while paging. Creation time and the consult ID determine cursor order, even when updatedAt changes.",
         "summary": "List consults",
         "x-pier-pagination": {
           "backward": false,
@@ -1289,6 +1301,1498 @@
         "summary": "Download a consult's signed prescription"
       }
     },
+    "/v1/consults/{consultId}/messages": {
+      "get": {
+        "tags": [
+          "Consults"
+        ],
+        "operationId": "consults.listMessages",
+        "parameters": [
+          {
+            "name": "consultId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^cns_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "description": "The consult ID.",
+              "examples": [
+                "cns_01j2y8m6jcc9tt24af5pw9x1bc"
+              ]
+            },
+            "required": true,
+            "description": "The consult ID."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "description": "Maximum records per page, from 1 to 100. Defaults to 25.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            },
+            "required": false,
+            "description": "Maximum records per page, from 1 to 100. Defaults to 25."
+          },
+          {
+            "name": "startingAfter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 2048,
+              "description": "Page forward using the previous response's nextCursor. Keep the same filters, sort, organization and mode."
+            },
+            "required": false,
+            "description": "Page forward using the previous response's nextCursor. Keep the same filters, sort, organization and mode."
+          },
+          {
+            "description": "The dated API version this request is written against.",
+            "in": "header",
+            "name": "Affinity-Version",
+            "required": true,
+            "schema": {
+              "default": "2026-11-01",
+              "enum": [
+                "2026-11-01"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ConsultsListMessagesResponse",
+                  "$ref": "#/components/schemas/ConsultMessageList"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsListMessages400Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsListMessages401Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsListMessages403Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsListMessages404Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsListMessages409Response",
+                  "$ref": "#/components/schemas/Problem409"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsListMessages429Response",
+                  "$ref": "#/components/schemas/Problem429"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsListMessages500Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsListMessages503Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            }
+          }
+        },
+        "description": "The conversation of a consult filed with patientContact platform, newest message first: the clinician's and the care team's messages, and the patient's that you posted. nextCursor reads the older page. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.",
+        "summary": "List a consult's messages",
+        "x-pier-pagination": {
+          "backward": false,
+          "cursorField": "id",
+          "kind": "cursor"
+        }
+      },
+      "post": {
+        "tags": [
+          "Consults"
+        ],
+        "operationId": "consults.createMessage",
+        "parameters": [
+          {
+            "name": "consultId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^cns_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "description": "The consult ID.",
+              "examples": [
+                "cns_01j2y8m6jcc9tt24af5pw9x1bc"
+              ]
+            },
+            "required": true,
+            "description": "The consult ID."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,255}$",
+              "description": "A unique key per operation, 1 to 255 printable ASCII characters without spaces. Retry the same key and body to avoid repeating the action. The replay response depends on the operation. See https://docs.affinityrx.com/guides/#retry-safely."
+            },
+            "required": true,
+            "description": "A unique key per operation, 1 to 255 printable ASCII characters without spaces. Retry the same key and body to avoid repeating the action. The replay response depends on the operation. See https://docs.affinityrx.com/guides/#retry-safely."
+          },
+          {
+            "description": "The dated API version this request is written against.",
+            "in": "header",
+            "name": "Affinity-Version",
+            "required": true,
+            "schema": {
+              "default": "2026-11-01",
+              "enum": [
+                "2026-11-01"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ConsultsCreateMessageResponse",
+                  "$ref": "#/components/schemas/ConsultMessage"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateMessage400Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateMessage401Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateMessage403Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateMessage404Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateMessage409Response",
+                  "$ref": "#/components/schemas/Problem409"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateMessage413Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateMessage415Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateMessage422Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateMessage429Response",
+                  "$ref": "#/components/schemas/Problem429"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateMessage500Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateMessage503Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsultMessageInput"
+              }
+            }
+          },
+          "required": true,
+          "description": "Send the JSON body with Content-Type: application/json."
+        },
+        "description": "Posts what your patient wrote in your app, as the patient: text, files or both. Post only what the patient wrote after your app signed them in; Affinity records each post with your API key. The clinician sees it as the patient's reply, and the consult's patientMessages.awaiting becomes network. A body that does not match the schema returns 400 invalid_request. A message with neither text nor a file, a file that is not the patient's checked upload in this consult, one sent before, or one listed twice returns 422 invalid_message, and each of its issues names the field: body, attachments[i] or attachments. Send a new Idempotency-Key for each message: a retry with the same key and body returns 200 with the same message, and the same key with another body, or a key the care team used on this consult, returns 409 idempotency_key_reused. No event is sent for the patient's own messages. In Test mode, a body that starts with test_care_team_reply gets a reply from a test clinician (authorName Test Clinician) in the same request, with its consult.message.created event, unless the care team already sent 250 messages; a retry writes no second reply, and Live never does this. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.",
+        "summary": "Post the patient's message"
+      }
+    },
+    "/v1/consults/{consultId}/messages/{messageId}": {
+      "get": {
+        "tags": [
+          "Consults"
+        ],
+        "operationId": "consults.getMessage",
+        "parameters": [
+          {
+            "name": "consultId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^cns_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "description": "The consult ID.",
+              "examples": [
+                "cns_01j2y8m6jcc9tt24af5pw9x1bc"
+              ]
+            },
+            "required": true,
+            "description": "The consult ID."
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^msg_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "description": "The message ID.",
+              "examples": [
+                "msg_01j2y8m6jcc9tt24af5pw9x1bc"
+              ]
+            },
+            "required": true,
+            "description": "The message ID."
+          },
+          {
+            "description": "The dated API version this request is written against.",
+            "in": "header",
+            "name": "Affinity-Version",
+            "required": true,
+            "schema": {
+              "default": "2026-11-01",
+              "enum": [
+                "2026-11-01"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ConsultsGetMessageResponse",
+                  "$ref": "#/components/schemas/ConsultMessage"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsGetMessage400Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsGetMessage401Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsGetMessage403Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsGetMessage404Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsGetMessage409Response",
+                  "$ref": "#/components/schemas/Problem409"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsGetMessage429Response",
+                  "$ref": "#/components/schemas/Problem429"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsGetMessage500Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsGetMessage503Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            }
+          }
+        },
+        "description": "One message, as consult.message.created and consult.message.updated name it. A message of another consult returns 404 not_found. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.",
+        "summary": "Read a consult message"
+      }
+    },
+    "/v1/consults/{consultId}/attachments": {
+      "post": {
+        "tags": [
+          "Consults"
+        ],
+        "operationId": "consults.createAttachment",
+        "parameters": [
+          {
+            "name": "consultId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^cns_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "description": "The consult ID.",
+              "examples": [
+                "cns_01j2y8m6jcc9tt24af5pw9x1bc"
+              ]
+            },
+            "required": true,
+            "description": "The consult ID."
+          },
+          {
+            "description": "The dated API version this request is written against.",
+            "in": "header",
+            "name": "Affinity-Version",
+            "required": true,
+            "schema": {
+              "default": "2026-11-01",
+              "enum": [
+                "2026-11-01"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ConsultsCreateAttachmentResponse",
+                  "$ref": "#/components/schemas/ConsultAttachmentUpload"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateAttachment400Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateAttachment401Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateAttachment403Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateAttachment404Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateAttachment409Response",
+                  "$ref": "#/components/schemas/Problem409"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateAttachment413Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateAttachment415Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateAttachment429Response",
+                  "$ref": "#/components/schemas/Problem429"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateAttachment500Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCreateAttachment503Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsultAttachmentInput"
+              }
+            }
+          },
+          "required": true,
+          "description": "Send the JSON body with Content-Type: application/json."
+        },
+        "description": "Starts one upload of a photo or PDF the patient sent in your app. PUT the bytes to upload.url with upload.headers within 10 minutes, then check the upload, then post it on a message. JPEG, PNG and GIF up to 10 MiB and PDF up to 25 MiB; a larger file returns 400 invalid_request at byteSize. An upload never sent is deleted after a day. No Idempotency-Key: a retry starts another upload. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.",
+        "summary": "Start uploading the patient's file"
+      }
+    },
+    "/v1/consults/{consultId}/attachments/{attachmentId}/check": {
+      "post": {
+        "tags": [
+          "Consults"
+        ],
+        "operationId": "consults.checkAttachment",
+        "parameters": [
+          {
+            "name": "consultId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^cns_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "description": "The consult ID.",
+              "examples": [
+                "cns_01j2y8m6jcc9tt24af5pw9x1bc"
+              ]
+            },
+            "required": true,
+            "description": "The consult ID."
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^att_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "description": "The attachment ID that the upload start returned.",
+              "examples": [
+                "att_01j2y8m6jcc9tt24af5pw9x1bc"
+              ]
+            },
+            "required": true,
+            "description": "The attachment ID that the upload start returned."
+          },
+          {
+            "description": "The dated API version this request is written against.",
+            "in": "header",
+            "name": "Affinity-Version",
+            "required": true,
+            "schema": {
+              "default": "2026-11-01",
+              "enum": [
+                "2026-11-01"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "ConsultsCheckAttachmentResponse",
+                  "$ref": "#/components/schemas/ConsultAttachment"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCheckAttachment400Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCheckAttachment401Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCheckAttachment403Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCheckAttachment404Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCheckAttachment409Response",
+                  "$ref": "#/components/schemas/Problem409"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCheckAttachment413Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCheckAttachment422Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCheckAttachment429Response",
+                  "$ref": "#/components/schemas/Problem429"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCheckAttachment500Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "title": "ConsultsCheckAttachment503Response",
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "X-Affinity-Trace-Id": {
+                "$ref": "#/components/headers/X-Affinity-Trace-Id"
+              },
+              "X-Api-Version": {
+                "$ref": "#/components/headers/X-Api-Version"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            }
+          }
+        },
+        "description": "Checks the bytes you sent: they are the declared type and size, and a photo is at most 8192 pixels on a side. A photo is kept without its camera details, such as its location, so its byteSize can become smaller. Returns the attachment once kept, with the kept file's byteSize; a check of a kept file returns it again. 404 not_found: not an upload of this consult's patient, or already sent. 422 attachment_missing: the bytes never arrived. 422 attachment_wrong_type: the bytes are not the declared type. 422 attachment_dimensions_too_large: the photo is too large. A refused upload is deleted: start a new one. 503 service_unavailable: the check is busy, so retry with backoff. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.",
+        "summary": "Check the patient's uploaded file"
+      }
+    },
     "/v1/feedback": {
       "post": {
         "tags": [
@@ -1613,6 +3117,7 @@
                   },
                   "pageUrl": {
                     "type": "string",
+                    "description": "The page the feedback is about: an absolute HTTPS URL of at most 2,000 characters.",
                     "maxLength": 2000
                   },
                   "requestId": {
@@ -1641,7 +3146,7 @@
           "required": true,
           "description": "Send the JSON body with Content-Type: application/json."
         },
-        "description": "Send feedback without credentials, or with an API key to include its organization and mode. Do not include patient information. API-key callers are limited to 10 submissions per hour per key. Anonymous callers are limited to 10 submissions per hour per IP address. A 429 response includes Retry-After in seconds.",
+        "description": "Send feedback without credentials, or with an API key to include its organization and mode. Do not include patient information. Anonymous callers are limited to 100 submissions per hour per IP address. API-key callers have no submission cap; like every API-key request, they share the per-key request rate. A 429 response includes Retry-After in seconds.",
         "summary": "Send feedback"
       }
     },
@@ -1673,7 +3178,8 @@
               "description": "Maximum records per page, from 1 to 100. Defaults to 25.",
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 100,
+              "default": 25
             },
             "required": false,
             "description": "Maximum records per page, from 1 to 100. Defaults to 25."
@@ -1903,7 +3409,7 @@
             }
           }
         },
-        "description": "Every medication you can order in the current mode, A to Z by name, then by ID. Send query to find medications by name, ingredient, strength, form or pharmacy. Then choose by name, strength, form and pharmacy. Send practiceId to list what that practice can order, at its prices; without it, the caller's organization is used. Prices are in cents. `requirements` names the optional prescription fields this pharmacy requires; `compoundingReasons` lists the accepted reasons; when it is empty, send no reason. `quantities` lists the accepted values when the pharmacy limits them, counted in `quantityUnit`. With a `fill`, `price` is per fill and each quantity counts `quantityUnit`, not fills: it is a whole number of fills in units. For a fill of 30 tablets, quantity 60 is two fills. For vials, quantity 1 is one vial and quantity 2 is two vials. A 2 mL vial lists quantities 1–10; its volume is separate from its quantity.",
+        "description": "Every medication you can order in the current mode, A to Z by name, then by ID. Send query to find medications by name, ingredient, strength, form or pharmacy. Then choose by name, strength, form, fill and pharmacy. Send practiceId to list what that practice can order, at its prices; without it, the caller's organization is used. Prices are in cents. `requirements` names the optional prescription fields this pharmacy requires; `compoundingReasons` lists the accepted reasons; when it is empty, send no reason. `quantities` lists the accepted values when the pharmacy limits them, counted in `quantityUnit`. With a `fill`, `price` is per fill and each quantity counts `quantityUnit`, not fills: it is a whole number of fills in units. For a fill of 30 tablets, quantity 60 is two fills. For vials, quantity 1 is one vial and quantity 2 is two vials. A 2 mL vial lists quantities 1–10; its volume is separate from its quantity.",
         "summary": "List medications",
         "x-pier-pagination": {
           "backward": false,
@@ -2791,7 +4297,7 @@
           "required": true,
           "description": "Send the JSON body with Content-Type: application/json."
         },
-        "description": "One request creates the order, signs it and sends it to the pharmacy. Platforms must send practiceId; practice callers can omit it to use their own practice. With an API key, name the prescriber and send signatureAttestation. Optional prescriber phone and address each default to the practice; no account is looked up by NPI. In the app, the signed-in member signs with the NPI in their settings, or names the prescriber with the same attestation. With patient.id (a pat_ ID) or patient.externalId, the order reuses that patient of the practice and mode and updates the saved record; without them, each order creates a new patient. If id and externalId identify different patients, the request returns 422 invalid_order. A medication that the practice's catalog does not list in the caller's mode returns 422 medication_not_visible, with an issue at prescriptions[n].medicationId; read GET /v1/medications with the same key and practiceId. Other broken order rules return 422 invalid_order, with one issue for each problem. When PerfectRx already holds a different firstName or lastName for the patient, the order is still accepted: a Live order stays submitted until staff correct the name with PerfectRx, and a Test order fails with a failureReason. Live orders require Live access on the practice and its platform. A Live order needs its payer's default payment method (a card or a US bank account) or account credit that covers the order, or it returns 409 payment_method_required; the platform pays for its practices. A payer that Affinity bills on one invoice for its shipped Live orders needs neither.",
+        "description": "One request creates the order, signs it for the named prescriber and submits it to Affinity for processing. Platforms must send practiceId; practice callers can omit it to use their own practice. Name the prescriber and send signatureAttestation. Optional prescriber phone and address each default to the practice; no account is looked up by NPI. With patient.id (a pat_ ID) or patient.externalId, the order reuses that patient of the practice and mode and updates the saved record; without them, each order creates a new patient. If id and externalId identify different patients, the request returns 422 invalid_order. A medication that the practice's catalog does not list in the caller's mode returns 422 medication_not_visible, with an issue at prescriptions[n].medicationId; read GET /v1/medications with the same key and practiceId. Other broken order rules return 422 invalid_order, with one issue for each problem. When PerfectRx already holds a different firstName or lastName for the patient, the order is still accepted: a Live order stays submitted until staff correct the name with PerfectRx, and a Test order fails with a failureReason. Live orders require Live access on the practice and its platform. A Live order needs its payer's default payment method (a card or a US bank account) or account credit that covers the order, or it returns 409 payment_method_required; the platform pays for its practices. A payer that Affinity bills on one invoice for its shipped Live orders needs neither.",
         "summary": "Create, sign and submit an order"
       },
       "get": {
@@ -2807,7 +4313,8 @@
               "description": "Maximum records per page, from 1 to 100. Defaults to 25.",
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 100,
+              "default": 25
             },
             "required": false,
             "description": "Maximum records per page, from 1 to 100. Defaults to 25."
@@ -3980,7 +5487,7 @@
             }
           }
         },
-        "description": "200 with status cancelled when the cancel is confirmed. 202 with cancelRequestedAt when the pharmacy has not confirmed yet: you get order.cancelled when it confirms, or, when it refuses, cancelRequestedAt becomes null and you get order.updated. If an earlier ask may have reached the pharmacy, a refusal keeps cancelRequestedAt and sends no event until the pharmacy ends the order (order.cancelled or order.shipped). 409 cannot_cancel when the order is shipped, delivered or failed. 409 cancel_refused when the pharmacy refused the cancel, or when Affinity could not reach the pharmacy; only the second says to retry with a new Idempotency-Key.",
+        "description": "200 with status cancelled when the cancel is confirmed. 202 with cancelRequestedAt when the pharmacy has not confirmed yet: you get order.cancelled when it confirms, or, when it refuses, cancelRequestedAt becomes null and you get order.updated. If an earlier ask may have reached the pharmacy, a refusal keeps cancelRequestedAt and sends no event until the pharmacy ends the order (order.cancelled or order.shipped). 200 with another status when the pharmacy cancelled only the prescriptions that had not shipped: read prescriptions[].status. 409 cannot_cancel when the order is shipped, delivered or failed. 409 cancel_refused when the pharmacy refused the cancel, or when Affinity could not reach the pharmacy; only the second says to retry with a new Idempotency-Key.",
         "summary": "Cancel an order"
       }
     },
@@ -4369,8 +5876,11 @@
                   "name": {
                     "type": "string",
                     "maxLength": 100,
-                    "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ])?\\s*$",
-                    "description": "The practice name. PerfectRx prints it: use Windows-1252 characters, without < or >."
+                    "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ])?\\s*$",
+                    "description": "The practice name, 100 characters or fewer. A longer name returns 422 invalid_practice_text. PerfectRx prints it: use Windows-1252 characters, without < or >. PerfectRx receives another letter as its base letter, such as l for ł. Another character returns 422 invalid_practice_text.",
+                    "examples": [
+                      "Example Family Medicine"
+                    ]
                   },
                   "phone": {
                     "type": "string",
@@ -4387,14 +5897,28 @@
                   "name",
                   "phone"
                 ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "examples": [
+                  {
+                    "externalId": "practice-42",
+                    "name": "Example Practice",
+                    "phone": "+15125550123",
+                    "address": {
+                      "line1": "200 Example Ave",
+                      "line2": "Suite 4",
+                      "city": "Austin",
+                      "state": "TX",
+                      "postalCode": "78701"
+                    }
+                  }
+                ]
               }
             }
           },
           "required": true,
           "description": "Send the JSON body with Content-Type: application/json."
         },
-        "description": "Platforms only. Name, phone and address are required. The practice starts in Test; `liveEnabled: true` also allows new Live orders, which needs a platform with Live access and a Live caller: a Live key, or a session in Live mode. Turning Live off later preserves access to existing records. A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.",
+        "description": "Platforms only. Name, phone and address are required. The practice starts in Test; `liveEnabled: true` also allows new Live orders, which needs a platform with Live access and a Live key. Turning Live off later preserves access to existing records. A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.",
         "summary": "Create a practice"
       },
       "get": {
@@ -4410,7 +5934,8 @@
               "description": "Maximum records per page, from 1 to 100. Defaults to 25.",
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 100,
+              "default": 25
             },
             "required": false,
             "description": "Maximum records per page, from 1 to 100. Defaults to 25."
@@ -5304,37 +6829,52 @@
                           "line1": {
                             "type": "string",
                             "maxLength": 70,
-                            "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ])?\\s*$",
-                            "description": "The street address. Line 1 and line 2 together: 70 characters or fewer."
+                            "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ])?\\s*$",
+                            "description": "The street address. Line 1 and line 2 together: 70 characters or fewer. Longer lines return 422 invalid_practice_text.",
+                            "examples": [
+                              "400 Example Blvd"
+                            ]
                           },
                           "line2": {
                             "anyOf": [
                               {
                                 "type": "string",
-                                "pattern": "^\\s*(?:[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ])?\\s*)?$",
+                                "pattern": "^\\s*(?:[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ])?\\s*)?$",
                                 "maxLength": 70
                               },
                               {
                                 "type": "null"
                               }
                             ],
-                            "description": "The apartment or suite. Send null, empty text, N/A, NA, none or - to remove it. See notes, TBD and unknown return 422. An omitted `line2` keeps the saved suite, also when `line1` changes."
+                            "description": "The apartment or suite. Send null, empty text, N/A, NA, none or - to remove it. See notes, TBD and unknown return 422. An omitted `line2` keeps the saved suite, also when `line1` changes.",
+                            "examples": [
+                              "Suite 200"
+                            ]
                           },
                           "city": {
                             "type": "string",
                             "maxLength": 100,
-                            "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ])?\\s*$",
-                            "description": "The city name."
+                            "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ])?\\s*$",
+                            "description": "The city name.",
+                            "examples": [
+                              "Austin"
+                            ]
                           },
                           "state": {
                             "type": "string",
                             "pattern": "^\\s*(?:[Aa][Ll]|[Aa][Kk]|[Aa][Zz]|[Aa][Rr]|[Cc][Aa]|[Cc][Oo]|[Cc][Tt]|[Dd][Ee]|[Dd][Cc]|[Ff][Ll]|[Gg][Aa]|[Hh][Ii]|[Ii][Dd]|[Ii][Ll]|[Ii][Nn]|[Ii][Aa]|[Kk][Ss]|[Kk][Yy]|[Ll][Aa]|[Mm][Ee]|[Mm][Dd]|[Mm][Aa]|[Mm][Ii]|[Mm][Nn]|[Mm][Ss]|[Mm][Oo]|[Mm][Tt]|[Nn][Ee]|[Nn][Vv]|[Nn][Hh]|[Nn][Jj]|[Nn][Mm]|[Nn][Yy]|[Nn][Cc]|[Nn][Dd]|[Oo][Hh]|[Oo][Kk]|[Oo][Rr]|[Pp][Aa]|[Rr][Ii]|[Ss][Cc]|[Ss][Dd]|[Tt][Nn]|[Tt][Xx]|[Uu][Tt]|[Vv][Tt]|[Vv][Aa]|[Ww][Aa]|[Ww][Vv]|[Ww][Ii]|[Ww][Yy]|[Pp][Rr])\\s*$",
-                            "description": "The two-letter code of a US state, DC or PR, in any letter case. Affinity stores and returns it in upper case."
+                            "description": "The two-letter code of a US state, DC or PR, in any letter case. Affinity stores and returns it in upper case.",
+                            "examples": [
+                              "TX"
+                            ]
                           },
                           "postalCode": {
                             "type": "string",
                             "pattern": "^\\s*\\d{5}(?:[ -]?\\d{4})?\\s*$",
-                            "description": "The US ZIP code: 78701, or ZIP+4 as 78701-1234, 78701 1234 or 787011234. Affinity stores and returns 78701 or 78701-1234."
+                            "description": "The US ZIP code: 78701, or ZIP+4 as 78701-1234, 78701 1234 or 787011234. Affinity stores and returns 78701 or 78701-1234.",
+                            "examples": [
+                              "78701"
+                            ]
                           }
                         },
                         "additionalProperties": false
@@ -5343,7 +6883,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "Affinity merges the address parts you send into the saved address. An omitted part keeps its saved value. To move to an address with no suite, send `\"line2\": null` with the new `line1`, `city`, `state` and `postalCode`. PerfectRx prints it: use Windows-1252 characters, without < or >. Line 1 and line 2 together: 70 characters or fewer."
+                    "description": "Affinity merges the address parts you send into the saved address. An omitted part keeps its saved value; omit `address` to keep the saved address. A practice keeps an address: null returns 422 practice_contact_required. To move to an address with no suite, send `\"line2\": null` with the new `line1`, `city`, `state` and `postalCode`. PerfectRx prints it: use Windows-1252 characters, without < or >. PerfectRx receives another letter as its base letter, such as l for ł. Another character returns 422 invalid_practice_text. Line 1 and line 2 together: 70 characters or fewer. Longer lines return 422 invalid_practice_text."
                   },
                   "liveEnabled": {
                     "type": [
@@ -5355,8 +6895,11 @@
                   "name": {
                     "type": "string",
                     "maxLength": 100,
-                    "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ])?\\s*$",
-                    "description": "The practice name. PerfectRx prints it: use Windows-1252 characters, without < or >."
+                    "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ])?\\s*$",
+                    "description": "The practice name, 100 characters or fewer. A longer name returns 422 invalid_practice_text. PerfectRx prints it: use Windows-1252 characters, without < or >. PerfectRx receives another letter as its base letter, such as l for ł. Another character returns 422 invalid_practice_text.",
+                    "examples": [
+                      "Example Family Medicine"
+                    ]
                   },
                   "phone": {
                     "anyOf": [
@@ -5369,20 +6912,31 @@
                         "type": "null"
                       }
                     ],
-                    "description": "A US phone number: 10 digits, with or without +1 or 1 before them. Spaces, dashes, dots and parentheses are allowed, such as (512) 555-0100. Affinity stores and returns +15125550100. The area code and the 3 digits after it start with 2 to 9; a number with 0 or 1 there returns 422 with the field in issues. Empty text counts as null.",
+                    "description": "A US phone number: 10 digits, with or without +1 or 1 before them. Spaces, dashes, dots and parentheses are allowed, such as (512) 555-0100. Affinity stores and returns +15125550100. The area code and the 3 digits after it start with 2 to 9; a number with 0 or 1 there returns 422 with the field in issues. Empty text counts as null. Omit it to keep the saved phone. A practice keeps a phone: null, and so empty text, returns 422 practice_contact_required.",
                     "examples": [
                       "+15125550100"
                     ]
                   }
                 },
-                "additionalProperties": false
+                "additionalProperties": false,
+                "examples": [
+                  {
+                    "address": {
+                      "line1": "5 Oak Ave",
+                      "line2": null,
+                      "city": "Dallas",
+                      "state": "TX",
+                      "postalCode": "75201"
+                    }
+                  }
+                ]
               }
             }
           },
           "required": true,
           "description": "Send the JSON body with Content-Type: application/json."
         },
-        "description": "`liveEnabled` allows or refuses new Live orders. Existing records, cancellation, webhooks and billing keep working. Only its platform changes it; enabling requires platform Live access, and either change needs a Live caller: a Live key (403 live_key_required otherwise) or a session in Live mode (403 live_mode_required otherwise). Live orders send `name`, `phone` and `address` to the pharmacy, so a practice with Live access changes them only in Live mode, with a Live key or a session in Live mode (403 live_mode_required otherwise). A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.",
+        "description": "`liveEnabled` allows or refuses new Live orders. Existing records, cancellation, webhooks and billing keep working. Only its platform changes it; enabling requires platform Live access, and either change needs a Live key (403 live_key_required otherwise). Live orders send `name`, `phone` and `address` to the pharmacy, so a practice with Live access changes them only with a Live key (403 live_mode_required otherwise). A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.",
         "summary": "Update a practice"
       }
     },
@@ -5400,7 +6954,8 @@
               "description": "Maximum records per page, from 1 to 100. Defaults to 25.",
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 100,
+              "default": 25
             },
             "required": false,
             "description": "Maximum records per page, from 1 to 100. Defaults to 25."
@@ -7109,37 +8664,52 @@
           "line1": {
             "type": "string",
             "maxLength": 70,
-            "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ])?\\s*$",
-            "description": "The street address. Line 1 and line 2 together: 70 characters or fewer."
+            "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ])?\\s*$",
+            "description": "The street address. Line 1 and line 2 together: 70 characters or fewer. Longer lines return 422 invalid_practice_text.",
+            "examples": [
+              "400 Example Blvd"
+            ]
           },
           "line2": {
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\s*(?:[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ])?\\s*)?$",
+                "pattern": "^\\s*(?:[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ])?\\s*)?$",
                 "maxLength": 70
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The apartment or suite, or null when there is none. Empty text, N/A, NA, none and - count as null. See notes, TBD and unknown return 422. Line 1 and line 2 together: 70 characters or fewer."
+            "description": "The apartment or suite, or null when there is none. Empty text, N/A, NA, none and - count as null. See notes, TBD and unknown return 422. Line 1 and line 2 together: 70 characters or fewer. Longer lines return 422 invalid_practice_text.",
+            "examples": [
+              "Suite 200"
+            ]
           },
           "city": {
             "type": "string",
             "maxLength": 100,
-            "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-\\xffŒœŠšŸŽžƒˆ˜̀-̧̃̈̊̌̀́;·`´–—‘-‚“-„†-•…‰‹›€™KÅ])?\\s*$",
-            "description": "The city name."
+            "pattern": "^\\s*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ](?:[\\x09\\x20-\\x3b\\x3d\\x3f-\\x7e\\xa0-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ]*[\\x21-\\x3b\\x3d\\x3f-\\x7e\\xa1-\\xac\\xae-ĥĨ-ķĹ-ľŁ-ňŌ-ťŨ-ſƒƠơƯưǄ-ǜǞ-ǣǦ-ǭǰ-ǵǸ-țȞȟȦ-ȳʰʲʳʷʸˆ˜ˡ-ˣ̀-ͯ;·᪰-᫝᫠-᫫ᴬ-ᴮᴰᴱᴳ-ᴺᴼᴾ-ᵃᵇ-ᵉᵍᵏᵐᵒᵖ-ᵘᵛᵢ-ᵥᶜᶞᶠᶻ᷀-ẙẛẞẠ-ỹ`´–—‘-‚“-„†-•…‰‹›ⁱⁿₐ-ₓₕ-ₜ€⃐-⃰ℂℊ-ℎℐ-ℓℕℙ-ℝ™ℤℨK-ℭℯ-ℱℳℴℹⅅ-ⅉⱼⱽ꟱-ꟴꟹﬀ-ﬆ︠-︯Ａ-Ｚａ-ｚ])?\\s*$",
+            "description": "The city name.",
+            "examples": [
+              "Austin"
+            ]
           },
           "state": {
             "type": "string",
             "pattern": "^\\s*(?:[Aa][Ll]|[Aa][Kk]|[Aa][Zz]|[Aa][Rr]|[Cc][Aa]|[Cc][Oo]|[Cc][Tt]|[Dd][Ee]|[Dd][Cc]|[Ff][Ll]|[Gg][Aa]|[Hh][Ii]|[Ii][Dd]|[Ii][Ll]|[Ii][Nn]|[Ii][Aa]|[Kk][Ss]|[Kk][Yy]|[Ll][Aa]|[Mm][Ee]|[Mm][Dd]|[Mm][Aa]|[Mm][Ii]|[Mm][Nn]|[Mm][Ss]|[Mm][Oo]|[Mm][Tt]|[Nn][Ee]|[Nn][Vv]|[Nn][Hh]|[Nn][Jj]|[Nn][Mm]|[Nn][Yy]|[Nn][Cc]|[Nn][Dd]|[Oo][Hh]|[Oo][Kk]|[Oo][Rr]|[Pp][Aa]|[Rr][Ii]|[Ss][Cc]|[Ss][Dd]|[Tt][Nn]|[Tt][Xx]|[Uu][Tt]|[Vv][Tt]|[Vv][Aa]|[Ww][Aa]|[Ww][Vv]|[Ww][Ii]|[Ww][Yy]|[Pp][Rr])\\s*$",
-            "description": "The two-letter code of a US state, DC or PR, in any letter case. Affinity stores and returns it in upper case."
+            "description": "The two-letter code of a US state, DC or PR, in any letter case. Affinity stores and returns it in upper case.",
+            "examples": [
+              "TX"
+            ]
           },
           "postalCode": {
             "type": "string",
             "pattern": "^\\s*\\d{5}(?:[ -]?\\d{4})?\\s*$",
-            "description": "The US ZIP code: 78701, or ZIP+4 as 78701-1234, 78701 1234 or 787011234. Affinity stores and returns 78701 or 78701-1234."
+            "description": "The US ZIP code: 78701, or ZIP+4 as 78701-1234, 78701 1234 or 787011234. Affinity stores and returns 78701 or 78701-1234.",
+            "examples": [
+              "78701"
+            ]
           }
         },
         "required": [
@@ -7149,7 +8719,7 @@
           "postalCode"
         ],
         "additionalProperties": false,
-        "description": "The practice's US mailing address. PerfectRx prints it: use Windows-1252 characters, without < or >. Line 1 and line 2 together: 70 characters or fewer."
+        "description": "The practice's US mailing address. PerfectRx prints it: use Windows-1252 characters, without < or >. PerfectRx receives another letter as its base letter, such as l for ł. Another character returns 422 invalid_practice_text. Line 1 and line 2 together: 70 characters or fewer. Longer lines return 422 invalid_practice_text."
       },
       "ShippingDestinationAddressType": {
         "type": "string",
@@ -7257,7 +8827,13 @@
             "description": "patient sorts the lowercase text firstName + space + lastName A to Z, then order ID; created sorts oldest first. A _desc suffix reverses the order. Defaults to created_desc. Restart pagination after changing sort."
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "examples": [
+          {
+            "query": "Jane Doe",
+            "limit": 25
+          }
+        ]
       },
       "OrderInput": {
         "type": "object",
@@ -7458,7 +9034,15 @@
             ]
           },
           "address": {
-            "$ref": "#/components/schemas/AddressInput"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AddressInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The prescriber's US mailing address. When it is omitted or null, the order uses the practice address."
           },
           "firstName": {
             "type": "string",
@@ -7484,7 +9068,55 @@
           "npi"
         ],
         "additionalProperties": false,
-        "description": "Required with an API key. Send the prescribing clinician's NPI, firstName and lastName. Session callers can omit this field to sign with their own profile."
+        "description": "Required with an API key. Send the prescribing clinician's NPI, firstName and lastName."
+      },
+      "AddressInput": {
+        "type": "object",
+        "properties": {
+          "line1": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^\\s*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f])?\\s*$",
+            "description": "The street address."
+          },
+          "line2": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\s*(?:[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f])?\\s*)?$",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The apartment or suite, or null when there is none. Empty text, N/A, NA, none and - count as null. See notes, TBD and unknown return 422."
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^\\s*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f])?\\s*$",
+            "description": "The city name."
+          },
+          "state": {
+            "type": "string",
+            "pattern": "^\\s*(?:[Aa][Ll]|[Aa][Kk]|[Aa][Zz]|[Aa][Rr]|[Cc][Aa]|[Cc][Oo]|[Cc][Tt]|[Dd][Ee]|[Dd][Cc]|[Ff][Ll]|[Gg][Aa]|[Hh][Ii]|[Ii][Dd]|[Ii][Ll]|[Ii][Nn]|[Ii][Aa]|[Kk][Ss]|[Kk][Yy]|[Ll][Aa]|[Mm][Ee]|[Mm][Dd]|[Mm][Aa]|[Mm][Ii]|[Mm][Nn]|[Mm][Ss]|[Mm][Oo]|[Mm][Tt]|[Nn][Ee]|[Nn][Vv]|[Nn][Hh]|[Nn][Jj]|[Nn][Mm]|[Nn][Yy]|[Nn][Cc]|[Nn][Dd]|[Oo][Hh]|[Oo][Kk]|[Oo][Rr]|[Pp][Aa]|[Rr][Ii]|[Ss][Cc]|[Ss][Dd]|[Tt][Nn]|[Tt][Xx]|[Uu][Tt]|[Vv][Tt]|[Vv][Aa]|[Ww][Aa]|[Ww][Vv]|[Ww][Ii]|[Ww][Yy]|[Aa][Ss]|[Gg][Uu]|[Mm][Pp]|[Pp][Rr]|[Vv][Ii]|[Aa][Aa]|[Aa][Ee]|[Aa][Pp])\\s*$",
+            "description": "The two-letter US state or territory code, such as TX, in any letter case. Affinity stores and returns it in upper case."
+          },
+          "postalCode": {
+            "type": "string",
+            "pattern": "^\\s*\\d{5}(?:[ -]?\\d{4})?\\s*$",
+            "description": "The US ZIP code: 78701, or ZIP+4 as 78701-1234, 78701 1234 or 787011234. Affinity stores and returns 78701 or 78701-1234."
+          }
+        },
+        "required": [
+          "line1",
+          "city",
+          "state",
+          "postalCode"
+        ],
+        "additionalProperties": false,
+        "description": "The US mailing address."
       },
       "PatientInput": {
         "type": "object",
@@ -7524,7 +9156,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "The reported allergies. Send `[]` when the patient reports no new allergies.",
+            "description": "The reported allergies. Send `[]` when the patient reports no known allergies. The list replaces the saved patient's allergies, so send every allergy, not only new ones.",
             "maxItems": 50
           },
           "dateOfBirth": {
@@ -7586,7 +9218,7 @@
               "boolean",
               "null"
             ],
-            "description": "Send this patient shipping updates: on its way, out for delivery, delivered, and a delivery problem. Omit it, or send null, to keep the patient's current setting. A new patient starts with it off."
+            "description": "Send this patient shipping updates: on its way, out for delivery, delivered, and a delivery problem. Send false to turn them off. Omit it, or send null, to keep the patient's current setting; a new patient starts with it off. If your organization turns on Shipping updates for new orders in the dashboard's Settings, an order that omits it turns the updates on: for a consult, the order its approval creates. Each email has a link that lets the patient stop the updates. After a stop, Affinity keeps this setting but sends no update until the patient starts them again from that link."
           },
           "smsConsentAt": {
             "anyOf": [
@@ -7636,6 +9268,63 @@
         ],
         "additionalProperties": false,
         "description": "The patient details that the pharmacy receives."
+      },
+      "ConsultAttachmentInput": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "The file's name, 1 to 500 characters."
+          },
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/gif",
+              "application/pdf"
+            ],
+            "description": "The file's type. Convert a HEIC photo to JPEG first, and send a JPEG at most 3000 pixels on its long side."
+          },
+          "byteSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 26214400,
+            "description": "The file's size in bytes: at most 10 MiB (10485760) for a JPEG, PNG or GIF, and 25 MiB (26214400) for a PDF."
+          }
+        },
+        "required": [
+          "fileName",
+          "contentType",
+          "byteSize"
+        ],
+        "additionalProperties": false
+      },
+      "ConsultMessageInput": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^\\s*[^\\s\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f])?\\s*$",
+            "description": "What the patient wrote, 1 to 2000 characters. Omit it for a message of files only, which reads back with body \"\"."
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^att_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+              "examples": [
+                "att_01j2y8m6jcc9tt24af5pw9x1bc"
+              ]
+            },
+            "description": "Up to 5 att_ IDs of the patient's checked uploads in this consult, in order, each not sent before. Omitted or [] sends no file.",
+            "maxItems": 5
+          }
+        },
+        "additionalProperties": false
       },
       "ConsultInput": {
         "type": "object",
@@ -7700,8 +9389,7 @@
             "items": {
               "$ref": "#/components/schemas/ConsultIntakeAnswerInput"
             },
-            "description": "The patient's intake answers, 1 to 150, each with its own id. Each missing required answer returns 422 invalid_order with one issue at intake, code required, that names the id.",
-            "minItems": 1,
+            "description": "The patient's answers to your intake questions, at most 150, each with its own id. Affinity requires no question and no answer: send the questions you ask, and the clinician reads them. Send an empty list for none.",
             "maxItems": 150
           },
           "patientQuestion": {
@@ -7717,6 +9405,14 @@
               }
             ],
             "description": "The patient's question for the clinician. Null or omitted: none."
+          },
+          "patientContact": {
+            "type": "string",
+            "enum": [
+              "affinity",
+              "platform"
+            ],
+            "description": "Who talks to the patient about the clinician's messages. Omitted: affinity. affinity: Affinity emails and texts the patient a link to its own messages page. platform: your app shows the conversation to the patient through the consult's messages routes and webhooks, and Affinity never contacts the patient about it: no email, text or link. Set it on every consult; it cannot change after filing. Either way, shipping emails for the approved order follow patient.shippingUpdates and your platform's Shipping updates for new orders setting."
           }
         },
         "required": [
@@ -7897,7 +9593,7 @@
             "type": "string",
             "maxLength": 100,
             "pattern": "^\\s*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f])?\\s*$",
-            "description": "Your question ID, unique within the consult. The required answers use fixed IDs: pregnancy_breastfeeding for a female patient, and allergies, current_medications, bariatric_surgery, medullary_thyroid_cancer_men2, pancreatic_disease, diabetes_history, gastroparesis, severe_hypertriglyceridemia, hypoglycemia_history, glucose_lowering_medications and glp1_hypersensitivity for a GLP-1 medication."
+            "description": "Your question ID, unique within the consult."
           },
           "question": {
             "type": "string",
@@ -7961,54 +9657,6 @@
           "address"
         ],
         "additionalProperties": false
-      },
-      "AddressInput": {
-        "type": "object",
-        "properties": {
-          "line1": {
-            "type": "string",
-            "maxLength": 200,
-            "pattern": "^\\s*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f])?\\s*$",
-            "description": "The street address."
-          },
-          "line2": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\s*(?:[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f])?\\s*)?$",
-                "maxLength": 200
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The apartment or suite, or null when there is none. Empty text, N/A, NA, none and - count as null. See notes, TBD and unknown return 422."
-          },
-          "city": {
-            "type": "string",
-            "maxLength": 100,
-            "pattern": "^\\s*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x08\\x0a-\\x1f\\x7f-\\x9f])?\\s*$",
-            "description": "The city name."
-          },
-          "state": {
-            "type": "string",
-            "pattern": "^\\s*(?:[Aa][Ll]|[Aa][Kk]|[Aa][Zz]|[Aa][Rr]|[Cc][Aa]|[Cc][Oo]|[Cc][Tt]|[Dd][Ee]|[Dd][Cc]|[Ff][Ll]|[Gg][Aa]|[Hh][Ii]|[Ii][Dd]|[Ii][Ll]|[Ii][Nn]|[Ii][Aa]|[Kk][Ss]|[Kk][Yy]|[Ll][Aa]|[Mm][Ee]|[Mm][Dd]|[Mm][Aa]|[Mm][Ii]|[Mm][Nn]|[Mm][Ss]|[Mm][Oo]|[Mm][Tt]|[Nn][Ee]|[Nn][Vv]|[Nn][Hh]|[Nn][Jj]|[Nn][Mm]|[Nn][Yy]|[Nn][Cc]|[Nn][Dd]|[Oo][Hh]|[Oo][Kk]|[Oo][Rr]|[Pp][Aa]|[Rr][Ii]|[Ss][Cc]|[Ss][Dd]|[Tt][Nn]|[Tt][Xx]|[Uu][Tt]|[Vv][Tt]|[Vv][Aa]|[Ww][Aa]|[Ww][Vv]|[Ww][Ii]|[Ww][Yy]|[Aa][Ss]|[Gg][Uu]|[Mm][Pp]|[Pp][Rr]|[Vv][Ii]|[Aa][Aa]|[Aa][Ee]|[Aa][Pp])\\s*$",
-            "description": "The two-letter US state or territory code, such as TX, in any letter case. Affinity stores and returns it in upper case."
-          },
-          "postalCode": {
-            "type": "string",
-            "pattern": "^\\s*\\d{5}(?:[ -]?\\d{4})?\\s*$",
-            "description": "The US ZIP code: 78701, or ZIP+4 as 78701-1234, 78701 1234 or 787011234. Affinity stores and returns 78701 or 78701-1234."
-          }
-        },
-        "required": [
-          "line1",
-          "city",
-          "state",
-          "postalCode"
-        ],
-        "additionalProperties": false,
-        "description": "The US mailing address."
       },
       "ConsultPrescriptionInput": {
         "type": "object",
@@ -8207,7 +9855,7 @@
               ],
               "additionalProperties": false
             },
-            "description": "The reported allergies. Send `[]` when the patient reports no new allergies.",
+            "description": "The reported allergies. Send `[]` when the patient reports no known allergies. The list replaces the saved patient's allergies, so send every allergy, not only new ones.",
             "maxItems": 50
           },
           "dateOfBirth": {
@@ -8269,7 +9917,7 @@
               "boolean",
               "null"
             ],
-            "description": "Send this patient shipping updates: on its way, out for delivery, delivered, and a delivery problem. Omit it, or send null, to keep the patient's current setting. A new patient starts with it off."
+            "description": "Send this patient shipping updates: on its way, out for delivery, delivered, and a delivery problem. Send false to turn them off. Omit it, or send null, to keep the patient's current setting; a new patient starts with it off. If your organization turns on Shipping updates for new orders in the dashboard's Settings, an order that omits it turns the updates on: for a consult, the order its approval creates. Each email has a link that lets the patient stop the updates. After a stop, Affinity keeps this setting but sends no update until the patient starts them again from that link."
           },
           "smsConsentAt": {
             "anyOf": [
@@ -8408,6 +10056,26 @@
           },
           "consult.declined": {
             "name": "ConsultDeclined"
+          }
+        }
+      },
+      "ConsultMessageEventType": {
+        "type": "string",
+        "enum": [
+          "consult.message.created",
+          "consult.message.updated"
+        ],
+        "description": "The event type; ignore event types that you do not recognize.",
+        "x-enum-varnames": [
+          "CONSULT_MESSAGE_CREATED",
+          "CONSULT_MESSAGE_UPDATED"
+        ],
+        "x-fern-enum": {
+          "consult.message.created": {
+            "name": "ConsultMessageCreated"
+          },
+          "consult.message.updated": {
+            "name": "ConsultMessageUpdated"
           }
         }
       },
@@ -8560,7 +10228,7 @@
           },
           "status": {
             "type": "string",
-            "description": "waiting until a clinician decides; then approved, with orderId, or declined, with declineReason. Both are final.",
+            "description": "waiting until a clinician decides; then approved, with orderId, or declined, with declineReason. Both are final. New values may be added: treat a value you do not know as not final, and read the consult again later.",
             "x-extensible-enum": [
               "waiting",
               "approved",
@@ -8662,6 +10330,14 @@
             },
             "description": "What the clinician changed when approving; empty when approved as proposed or not approved."
           },
+          "patientContact": {
+            "type": "string",
+            "description": "Who talks to the patient about the clinician's messages, as filed: affinity (Affinity emails and texts the patient) or platform (your app shows the conversation; Affinity never contacts the patient). New values may be added: treat a value you do not know as affinity, and do not show the conversation in your app.",
+            "x-extensible-enum": [
+              "affinity",
+              "platform"
+            ]
+          },
           "patientMessages": {
             "anyOf": [
               {
@@ -8671,7 +10347,7 @@
                 "type": "null"
               }
             ],
-            "description": "That the network has messaged the patient and whose reply it waits on, or null before the first message."
+            "description": "That the conversation has a message, from the network or the patient, and whose reply it waits on, or null before the first message."
           },
           "createdAt": {
             "type": "string",
@@ -8680,7 +10356,7 @@
           },
           "updatedAt": {
             "type": "string",
-            "description": "When the network last changed the consult: filing, each step of its review (a clinician taking, releasing or handing it off, or waiting on the patient's reply) and the decision. A new message alone does not change it: read patientMessages.",
+            "description": "When a field of the consult last changed: filing, the decision (status, orderId, declineReason, changes and decidedAt) and the conversation's newest message (patientMessages). A clinician's review steps that change no field, such as taking or releasing the consult, do not change it.",
             "format": "date-time"
           },
           "decidedAt": {
@@ -8716,6 +10392,7 @@
           "orderId",
           "declineReason",
           "changes",
+          "patientContact",
           "patientMessages",
           "createdAt",
           "updatedAt",
@@ -8736,7 +10413,7 @@
             "items": {
               "$ref": "#/components/schemas/Allergy"
             },
-            "description": "The reported allergies; an empty list means no new allergies reported."
+            "description": "The reported allergies; an empty list means no known allergies."
           },
           "dateOfBirth": {
             "type": "string",
@@ -8958,6 +10635,17 @@
               }
             ],
             "description": "What the pharmacy dispenses for one price, or null when the complete fill is unknown."
+          },
+          "kit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Kit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The vials or bottles a kit holds, in the order they are used, as the catalog states them now: `fill` is one of them. Null for a medication that is not a kit."
           }
         },
         "required": [
@@ -8966,7 +10654,8 @@
           "strength",
           "form",
           "quantityUnit",
-          "fill"
+          "fill",
+          "kit"
         ],
         "description": "The medication as the catalog described it when the consult was filed.",
         "additionalProperties": {
@@ -9067,6 +10756,74 @@
           "description": "A field that this API version can add. Ignore fields that you do not know."
         }
       },
+      "Kit": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "How many days the kit lasts."
+          },
+          "vials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ingredients": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "amount": {
+                        "type": "number",
+                        "description": "The amount in the specified unit."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "The name."
+                      },
+                      "unit": {
+                        "type": "string",
+                        "description": "The unit used to measure the amount."
+                      }
+                    },
+                    "required": [
+                      "amount",
+                      "name",
+                      "unit"
+                    ],
+                    "additionalProperties": {
+                      "description": "A field that this API version can add. Ignore fields that you do not know."
+                    }
+                  },
+                  "description": "Each active ingredient's total in this vial."
+                },
+                "strength": {
+                  "type": "string",
+                  "description": "This vial's strength, such as 5 mg/mL."
+                }
+              },
+              "required": [
+                "ingredients",
+                "strength"
+              ],
+              "additionalProperties": {
+                "description": "A field that this API version can add. Ignore fields that you do not know."
+              }
+            },
+            "description": "Each vial or bottle in the order it is used. `fill.volume` is what one holds."
+          }
+        },
+        "required": [
+          "days",
+          "vials"
+        ],
+        "description": "Vials or bottles shipped together as one product and used in order.",
+        "additionalProperties": {
+          "description": "A field that this API version can add. Ignore fields that you do not know."
+        }
+      },
       "TitrationSchedule": {
         "type": "object",
         "properties": {
@@ -9142,20 +10899,21 @@
           },
           "field": {
             "type": "string",
-            "description": "The field the clinician changed.",
+            "description": "The field the clinician changed. New values may be added: show a change of a field you do not know with its from and to text, and read the order for what was signed.",
             "x-extensible-enum": [
               "quantity",
               "refills",
-              "directions"
+              "directions",
+              "compoundingReason"
             ]
           },
           "from": {
             "type": "string",
-            "description": "The proposed value, as text: 30 for a quantity."
+            "description": "The proposed value, as text: 30 for a quantity. Empty for a compounding reason when none was sent."
           },
           "to": {
             "type": "string",
-            "description": "The value the clinician approved, as text."
+            "description": "The value the clinician approved, as text. Empty for a compounding reason when the clinician removed it."
           }
         },
         "required": [
@@ -9179,7 +10937,7 @@
           },
           "awaiting": {
             "type": "string",
-            "description": "Whose reply the conversation waits on: patient when the network wrote last, network when the patient did.",
+            "description": "Whose reply the conversation waits on: patient when the network wrote last, network when the patient did. New values may be added: treat a value you do not know as network, so that you do not ask the patient for a reply.",
             "x-extensible-enum": [
               "patient",
               "network"
@@ -9190,7 +10948,7 @@
           "lastMessageAt",
           "awaiting"
         ],
-        "description": "That the network has messaged the patient, never what was said or by whom. Null before the first message.",
+        "description": "That the conversation has a message, from the network or the patient, never what was said or by whom. Null before the first message.",
         "additionalProperties": {
           "description": "A field that this API version can add. Ignore fields that you do not know."
         }
@@ -9263,6 +11021,301 @@
           "nextCursor",
           "object",
           "url"
+        ],
+        "additionalProperties": {
+          "description": "A field that this API version can add. Ignore fields that you do not know."
+        }
+      },
+      "ConsultMessageList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsultMessage"
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "list"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "hasMore",
+          "nextCursor",
+          "object",
+          "url"
+        ],
+        "additionalProperties": {
+          "description": "A field that this API version can add. Ignore fields that you do not know."
+        }
+      },
+      "ConsultMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^msg_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "description": "The message ID.",
+            "examples": [
+              "msg_01j2y8m6jcc9tt24af5pw9x1bc"
+            ]
+          },
+          "consultId": {
+            "type": "string",
+            "pattern": "^cns_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "description": "The consult the message is in.",
+            "examples": [
+              "cns_01j2y8m6jcc9tt24af5pw9x1bc"
+            ]
+          },
+          "author": {
+            "type": "string",
+            "description": "Who wrote it: clinician (the consult's clinician), care_team (another member of the clinician network) or patient (the messages you post). New values may be added: show a message from a value you do not know as the care team's.",
+            "x-extensible-enum": [
+              "clinician",
+              "care_team",
+              "patient"
+            ]
+          },
+          "authorName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The writer's name, for the clinician or the care team. Null for the patient, and for a member without a name."
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The text. Empty (\"\") for a message of files only; null once the message was removed."
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsultMessageAttachment"
+            },
+            "description": "The files, in the writer's order. Empty once the message was removed."
+          },
+          "removed": {
+            "type": "boolean",
+            "description": "A member of the care team removed the message, which can be the patient's own. Show that it was removed instead of the text you kept."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the message was written.",
+            "format": "date-time"
+          },
+          "editedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its writer last edited it, or null. Null once the message was removed."
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When the message last changed, to the microsecond: written, edited or removed. Of two copies of a message, keep the one with the later updatedAt. It always has six fractional digits, so two values compare as text.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "consultId",
+          "author",
+          "authorName",
+          "body",
+          "attachments",
+          "removed",
+          "createdAt",
+          "editedAt",
+          "updatedAt"
+        ],
+        "additionalProperties": {
+          "description": "A field that this API version can add. Ignore fields that you do not know."
+        }
+      },
+      "ConsultMessageAttachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^att_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "description": "The file's ID.",
+            "examples": [
+              "att_01j2y8m6jcc9tt24af5pw9x1bc"
+            ]
+          },
+          "fileName": {
+            "type": "string",
+            "description": "The file's name, as it was uploaded, cleaned."
+          },
+          "contentType": {
+            "type": "string",
+            "description": "The file's type. New types may be added: offer a file of a type you do not know as a download.",
+            "x-extensible-enum": [
+              "image/jpeg",
+              "image/png",
+              "image/gif",
+              "application/pdf"
+            ]
+          },
+          "byteSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The size in bytes of the file that url downloads."
+          },
+          "url": {
+            "type": "string",
+            "description": "A signed link to the file, without an API key, until urlExpiresAt (5 minutes). Download the file and keep it in your own storage; read the message again for a new link.",
+            "format": "uri"
+          },
+          "urlExpiresAt": {
+            "type": "string",
+            "description": "When url stops working.",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "contentType",
+          "byteSize",
+          "url",
+          "urlExpiresAt"
+        ],
+        "additionalProperties": {
+          "description": "A field that this API version can add. Ignore fields that you do not know."
+        }
+      },
+      "ConsultAttachmentUpload": {
+        "type": "object",
+        "properties": {
+          "attachment": {
+            "$ref": "#/components/schemas/ConsultAttachment"
+          },
+          "upload": {
+            "$ref": "#/components/schemas/ConsultAttachmentUploadTarget"
+          }
+        },
+        "required": [
+          "attachment",
+          "upload"
+        ],
+        "additionalProperties": {
+          "description": "A field that this API version can add. Ignore fields that you do not know."
+        }
+      },
+      "ConsultAttachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^att_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "description": "The file's ID.",
+            "examples": [
+              "att_01j2y8m6jcc9tt24af5pw9x1bc"
+            ]
+          },
+          "fileName": {
+            "type": "string",
+            "description": "The file's name, as it was uploaded, cleaned."
+          },
+          "contentType": {
+            "type": "string",
+            "description": "The file's type. New types may be added: offer a file of a type you do not know as a download.",
+            "x-extensible-enum": [
+              "image/jpeg",
+              "image/png",
+              "image/gif",
+              "application/pdf"
+            ]
+          },
+          "byteSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The file's size in bytes. The upload start returns the size you declared, as no file is kept yet. The check returns the kept file's size, which a message's url downloads: it can be smaller than the upload, as the check removes a photo's camera details."
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "contentType",
+          "byteSize"
+        ],
+        "additionalProperties": {
+          "description": "A field that this API version can add. Ignore fields that you do not know."
+        }
+      },
+      "ConsultAttachmentUploadTarget": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "PUT"
+            ],
+            "description": "The HTTP method to send the bytes with."
+          },
+          "url": {
+            "type": "string",
+            "description": "A signed link that takes the file's bytes, without an API key.",
+            "format": "uri"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Send exactly these headers with the bytes: Content-Type and Content-Length. The link signs both, so storage refuses a body of another type or length, and a chunked body."
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "When url stops taking the bytes (10 minutes).",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "method",
+          "url",
+          "headers",
+          "expiresAt"
         ],
         "additionalProperties": {
           "description": "A field that this API version can add. Ignore fields that you do not know."
@@ -9556,74 +11609,6 @@
           "shippingSuppliesPrice",
           "strength"
         ],
-        "additionalProperties": {
-          "description": "A field that this API version can add. Ignore fields that you do not know."
-        }
-      },
-      "Kit": {
-        "type": "object",
-        "properties": {
-          "days": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "How many days the kit lasts."
-          },
-          "vials": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "ingredients": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "amount": {
-                        "type": "number",
-                        "description": "The amount in the specified unit."
-                      },
-                      "name": {
-                        "type": "string",
-                        "description": "The name."
-                      },
-                      "unit": {
-                        "type": "string",
-                        "description": "The unit used to measure the amount."
-                      }
-                    },
-                    "required": [
-                      "amount",
-                      "name",
-                      "unit"
-                    ],
-                    "additionalProperties": {
-                      "description": "A field that this API version can add. Ignore fields that you do not know."
-                    }
-                  },
-                  "description": "Each active ingredient's total in this vial."
-                },
-                "strength": {
-                  "type": "string",
-                  "description": "This vial's strength, such as 5 mg/mL."
-                }
-              },
-              "required": [
-                "ingredients",
-                "strength"
-              ],
-              "additionalProperties": {
-                "description": "A field that this API version can add. Ignore fields that you do not know."
-              }
-            },
-            "description": "Each vial or bottle in the order it is used. `fill.volume` is what one holds."
-          }
-        },
-        "required": [
-          "days",
-          "vials"
-        ],
-        "description": "Vials or bottles shipped together as one product and used in order.",
         "additionalProperties": {
           "description": "A field that this API version can add. Ignore fields that you do not know."
         }
@@ -10028,7 +12013,7 @@
             "items": {
               "$ref": "#/components/schemas/Allergy"
             },
-            "description": "The reported allergies; an empty list means no new allergies reported."
+            "description": "The reported allergies; an empty list means no known allergies."
           },
           "dateOfBirth": {
             "type": "string",
@@ -10680,6 +12665,9 @@
             "$ref": "#/components/schemas/ConsultEvent"
           },
           {
+            "$ref": "#/components/schemas/ConsultMessageEvent"
+          },
+          {
             "$ref": "#/components/schemas/WebhookEndpointTestEvent"
           }
         ],
@@ -10697,6 +12685,8 @@
             "prescription.cancelled": "#/components/schemas/PrescriptionEvent",
             "consult.approved": "#/components/schemas/ConsultEvent",
             "consult.declined": "#/components/schemas/ConsultEvent",
+            "consult.message.created": "#/components/schemas/ConsultMessageEvent",
+            "consult.message.updated": "#/components/schemas/ConsultMessageEvent",
             "webhook_endpoint.test": "#/components/schemas/WebhookEndpointTestEvent"
           }
         }
@@ -11062,7 +13052,7 @@
           },
           "status": {
             "type": "string",
-            "description": "The clinician's decision.",
+            "description": "The clinician's decision. New values may be added: for a value you do not know, read the consult with GET /v1/consults/{consultId}.",
             "x-extensible-enum": [
               "approved",
               "declined"
@@ -11081,6 +13071,102 @@
           "description": "A field that this API version can add. Ignore fields that you do not know."
         },
         "description": "The consult's decision without patient data or clinical details. The decline reason and the clinician's changes are in the consult that `GET /v1/consults/{consultId}` returns."
+      },
+      "ConsultMessageEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^evt_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "description": "The event identifier; retries and resends keep the same identifier.",
+            "examples": [
+              "evt_01j2y8m6jcc9tt24af5pw9x1bc"
+            ]
+          },
+          "type": {
+            "$ref": "#/components/schemas/ConsultMessageEventType"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the event was created.",
+            "format": "date-time"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "$ref": "#/components/schemas/WebhookConsultMessage"
+              }
+            },
+            "required": [
+              "message"
+            ],
+            "additionalProperties": {
+              "description": "A field that this API version can add. Ignore fields that you do not know."
+            },
+            "description": "The event payload."
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "createdAt",
+          "data"
+        ],
+        "additionalProperties": {
+          "description": "A field that this API version can add. Ignore fields that you do not know."
+        },
+        "description": "The care team wrote a message in a consult filed with patientContact platform (consult.message.created), or edited a message or removed one, the patient's too (consult.message.updated). Never sent for the patient's own messages, nor for a consult filed with patientContact affinity."
+      },
+      "WebhookConsultMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^msg_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "description": "The message's public identifier.",
+            "examples": [
+              "msg_01j2y8m6jcc9tt24af5pw9x1bc"
+            ]
+          },
+          "consultId": {
+            "type": "string",
+            "pattern": "^cns_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "description": "The consult's public identifier.",
+            "examples": [
+              "cns_01j2y8m6jcc9tt24af5pw9x1bc"
+            ]
+          },
+          "externalConsultId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Your consult identifier as filed, or null when none was sent."
+          },
+          "practiceId": {
+            "type": "string",
+            "pattern": "^prac_[0-7][0-9a-hjkmnp-tv-z]{25}$",
+            "description": "The practice's public identifier.",
+            "examples": [
+              "prac_01j2y8m6jcc9tt24af5pw9x1bc"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "consultId",
+          "externalConsultId",
+          "practiceId"
+        ],
+        "additionalProperties": {
+          "description": "A field that this API version can add. Ignore fields that you do not know."
+        },
+        "description": "Which message changed, without its text or files. Read the message with `GET /v1/consults/{consultId}/messages/{messageId}`."
       },
       "WebhookEndpointTestEvent": {
         "type": "object",

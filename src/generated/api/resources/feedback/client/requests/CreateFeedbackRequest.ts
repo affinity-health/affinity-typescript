@@ -14,6 +14,7 @@ export interface CreateFeedbackRequest {
     idempotencyKey: string;
     /** Text with at least one visible character. */
     message: string;
+    /** The page the feedback is about: an absolute HTTPS URL of at most 2,000 characters. */
     pageUrl?: string;
     /** The `requestId` of the response, as the API returned it: a UUID or its `req_` form. */
     requestId?: string;

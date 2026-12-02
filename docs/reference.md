@@ -68,7 +68,7 @@ await client.account.get();
 <dl>
 <dd>
 
-List the consults accessible to your API key in the current mode, newest first. Each row is the consult without its intake answers: read one consult for those. externalConsultId matches exactly, including case. Keep filters fixed while paging.
+List the consults accessible to your API key in the current mode, newest first. Each row is the consult without its intake answers: read one consult for those. externalConsultId matches exactly, including case. `updatedAfter` accepts an ISO 8601 timestamp with a timezone and returns strictly later updates. Keep filters fixed while paging. Creation time and the consult ID determine cursor order, even when updatedAt changes.
 </dd>
 </dl>
 </dd>
@@ -147,7 +147,7 @@ const response = page.response;
 <dl>
 <dd>
 
-Files the patient's proposed prescriptions and intake for a clinician of the network that reviews your platform's consults in this mode. Only a platform API key files consults: another key returns 403 forbidden, and a platform with no network linked in the key's mode returns 403 network_not_linked. The prescriptions are checked as a signed order with the same lines would be now (catalog, quantities, refills, requirements, shipping and price), so the consult is refused now for what its order would be refused for. A medication that the practice's catalog does not list in the key's mode returns 422 medication_not_visible. Every other broken rule returns one 422 invalid_order with one issue for each problem: an empty answer, a repeated intake id, a schedule rule, a patient in one of the network's live-visit states (live_visit_required at patient.address.state), each missing required answer (required at intake, naming the id) and the order's own rules. A Live consult needs its payer's payment method or covering credit, or it returns 409 payment_method_required. Send an Idempotency-Key: a retry with the same key and body returns the consult with its current status and 200; the same key with a different body returns 409 idempotency_key_reused. A used externalConsultId returns 409 consult_already_exists with data.consultId. In Test mode, a first prescription's notes that start with test_consult_approve or test_consult_decline make a test clinician approve or decline the consult at once; Live never does this. A clinician decides a Live consult, and the consult.approved or consult.declined event tells you.
+Files the patient's proposed prescriptions and intake for a clinician of the network that reviews your platform's consults in this mode. Only a platform API key files consults: another key returns 403 forbidden, and a platform with no network linked in the key's mode returns 403 network_not_linked. The prescriptions are checked as a signed order with the same lines would be now (catalog, quantities, refills, requirements, shipping and price), so the consult is refused now for what its order would be refused for. A medication that the practice's catalog does not list in the key's mode returns 422 medication_not_visible. Every other broken rule returns one 422 invalid_order with one issue for each problem: an empty answer, a repeated intake id, a schedule rule, a patient in one of the network's blocked states (live_visit_required at patient.address.state) and the order's own rules. Affinity requires no intake question: the clinician reads the answers you send. A Live consult whose payer pays each order itself needs that payer's payment method or credit that covers the order, or it returns 409 payment_method_required; a payer that Affinity bills by invoice needs neither. Send an Idempotency-Key: a retry with the same key and body returns the consult with its current status and 200; the same key with a different body returns 409 idempotency_key_reused. A used externalConsultId returns 409 consult_already_exists with data.consultId. In Test mode, a first prescription's notes that start with test_consult_approve or test_consult_decline make a test clinician approve or decline the consult at once; Live never does this. A clinician decides a Live consult, and the consult.approved or consult.declined event tells you.
 </dd>
 </dl>
 </dd>
@@ -465,6 +465,337 @@ await client.consults.prescription({
 </dl>
 </details>
 
+<details><summary><code>client.consults.<a href="/src/api/resources/consults/client/Client.ts">listMessages</a>({ ...params }) -> Affinity.ConsultMessageList</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+The conversation of a consult filed with patientContact platform, newest message first: the clinician's and the care team's messages, and the patient's that you posted. nextCursor reads the older page. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+await client.consults.listMessages({
+    consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc"
+});
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `Affinity.ListMessagesConsultsRequest` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**requestOptions:** `ConsultsClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.consults.<a href="/src/api/resources/consults/client/Client.ts">createMessage</a>({ ...params }) -> Affinity.ConsultMessage</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Posts what your patient wrote in your app, as the patient: text, files or both. Post only what the patient wrote after your app signed them in; Affinity records each post with your API key. The clinician sees it as the patient's reply, and the consult's patientMessages.awaiting becomes network. A body that does not match the schema returns 400 invalid_request. A message with neither text nor a file, a file that is not the patient's checked upload in this consult, one sent before, or one listed twice returns 422 invalid_message, and each of its issues names the field: body, attachments[i] or attachments. Send a new Idempotency-Key for each message: a retry with the same key and body returns 200 with the same message, and the same key with another body, or a key the care team used on this consult, returns 409 idempotency_key_reused. No event is sent for the patient's own messages. In Test mode, a body that starts with test_care_team_reply gets a reply from a test clinician (authorName Test Clinician) in the same request, with its consult.message.created event, unless the care team already sent 250 messages; a retry writes no second reply, and Live never does this. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+await client.consults.createMessage({
+    idempotencyKey: "Idempotency-Key",
+    consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc"
+});
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `Affinity.ConsultMessageInput` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**requestOptions:** `ConsultsClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.consults.<a href="/src/api/resources/consults/client/Client.ts">getMessage</a>({ ...params }) -> Affinity.ConsultMessage</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+One message, as consult.message.created and consult.message.updated name it. A message of another consult returns 404 not_found. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+await client.consults.getMessage({
+    consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc",
+    messageId: "msg_01j2y8m6jcc9tt24af5pw9x1bc"
+});
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `Affinity.GetMessageConsultsRequest` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**requestOptions:** `ConsultsClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.consults.<a href="/src/api/resources/consults/client/Client.ts">createAttachment</a>({ ...params }) -> Affinity.ConsultAttachmentUpload</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Starts one upload of a photo or PDF the patient sent in your app. PUT the bytes to upload.url with upload.headers within 10 minutes, then check the upload, then post it on a message. JPEG, PNG and GIF up to 10 MiB and PDF up to 25 MiB; a larger file returns 400 invalid_request at byteSize. An upload never sent is deleted after a day. No Idempotency-Key: a retry starts another upload. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+await client.consults.createAttachment({
+    consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc",
+    fileName: "fileName",
+    contentType: "image/jpeg",
+    byteSize: 1
+});
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `Affinity.ConsultAttachmentInput` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**requestOptions:** `ConsultsClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.consults.<a href="/src/api/resources/consults/client/Client.ts">checkAttachment</a>({ ...params }) -> Affinity.ConsultAttachment</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Checks the bytes you sent: they are the declared type and size, and a photo is at most 8192 pixels on a side. A photo is kept without its camera details, such as its location, so its byteSize can become smaller. Returns the attachment once kept, with the kept file's byteSize; a check of a kept file returns it again. 404 not_found: not an upload of this consult's patient, or already sent. 422 attachment_missing: the bytes never arrived. 422 attachment_wrong_type: the bytes are not the declared type. 422 attachment_dimensions_too_large: the photo is too large. A refused upload is deleted: start a new one. 503 service_unavailable: the check is busy, so retry with backoff. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```typescript
+await client.consults.checkAttachment({
+    consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc",
+    attachmentId: "att_01j2y8m6jcc9tt24af5pw9x1bc"
+});
+
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `Affinity.CheckAttachmentConsultsRequest` 
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**requestOptions:** `ConsultsClient.RequestOptions` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
 ## Feedback
 <details><summary><code>client.feedback.<a href="/src/api/resources/feedback/client/Client.ts">create</a>({ ...params }) -> Affinity.CreateFeedbackResponse</code></summary>
 <dl>
@@ -478,7 +809,7 @@ await client.consults.prescription({
 <dl>
 <dd>
 
-Send feedback without credentials, or with an API key to include its organization and mode. Do not include patient information. API-key callers are limited to 10 submissions per hour per key. Anonymous callers are limited to 10 submissions per hour per IP address. A 429 response includes Retry-After in seconds.
+Send feedback without credentials, or with an API key to include its organization and mode. Do not include patient information. Anonymous callers are limited to 100 submissions per hour per IP address. API-key callers have no submission cap; like every API-key request, they share the per-key request rate. A 429 response includes Retry-After in seconds.
 </dd>
 </dl>
 </dd>
@@ -547,7 +878,7 @@ await client.feedback.create({
 <dl>
 <dd>
 
-Every medication you can order in the current mode, A to Z by name, then by ID. Send query to find medications by name, ingredient, strength, form or pharmacy. Then choose by name, strength, form and pharmacy. Send practiceId to list what that practice can order, at its prices; without it, the caller's organization is used. Prices are in cents. `requirements` names the optional prescription fields this pharmacy requires; `compoundingReasons` lists the accepted reasons; when it is empty, send no reason. `quantities` lists the accepted values when the pharmacy limits them, counted in `quantityUnit`. With a `fill`, `price` is per fill and each quantity counts `quantityUnit`, not fills: it is a whole number of fills in units. For a fill of 30 tablets, quantity 60 is two fills. For vials, quantity 1 is one vial and quantity 2 is two vials. A 2 mL vial lists quantities 1–10; its volume is separate from its quantity.
+Every medication you can order in the current mode, A to Z by name, then by ID. Send query to find medications by name, ingredient, strength, form or pharmacy. Then choose by name, strength, form, fill and pharmacy. Send practiceId to list what that practice can order, at its prices; without it, the caller's organization is used. Prices are in cents. `requirements` names the optional prescription fields this pharmacy requires; `compoundingReasons` lists the accepted reasons; when it is empty, send no reason. `quantities` lists the accepted values when the pharmacy limits them, counted in `quantityUnit`. With a `fill`, `price` is per fill and each quantity counts `quantityUnit`, not fills: it is a whole number of fills in units. For a fill of 30 tablets, quantity 60 is two fills. For vials, quantity 1 is one vial and quantity 2 is two vials. A 2 mL vial lists quantities 1–10; its volume is separate from its quantity.
 </dd>
 </dl>
 </dd>
@@ -774,7 +1105,7 @@ const response = page.response;
 <dl>
 <dd>
 
-One request creates the order, signs it and sends it to the pharmacy. Platforms must send practiceId; practice callers can omit it to use their own practice. With an API key, name the prescriber and send signatureAttestation. Optional prescriber phone and address each default to the practice; no account is looked up by NPI. In the app, the signed-in member signs with the NPI in their settings, or names the prescriber with the same attestation. With patient.id (a pat_ ID) or patient.externalId, the order reuses that patient of the practice and mode and updates the saved record; without them, each order creates a new patient. If id and externalId identify different patients, the request returns 422 invalid_order. A medication that the practice's catalog does not list in the caller's mode returns 422 medication_not_visible, with an issue at prescriptions[n].medicationId; read GET /v1/medications with the same key and practiceId. Other broken order rules return 422 invalid_order, with one issue for each problem. When PerfectRx already holds a different firstName or lastName for the patient, the order is still accepted: a Live order stays submitted until staff correct the name with PerfectRx, and a Test order fails with a failureReason. Live orders require Live access on the practice and its platform. A Live order needs its payer's default payment method (a card or a US bank account) or account credit that covers the order, or it returns 409 payment_method_required; the platform pays for its practices. A payer that Affinity bills on one invoice for its shipped Live orders needs neither.
+One request creates the order, signs it for the named prescriber and submits it to Affinity for processing. Platforms must send practiceId; practice callers can omit it to use their own practice. Name the prescriber and send signatureAttestation. Optional prescriber phone and address each default to the practice; no account is looked up by NPI. With patient.id (a pat_ ID) or patient.externalId, the order reuses that patient of the practice and mode and updates the saved record; without them, each order creates a new patient. If id and externalId identify different patients, the request returns 422 invalid_order. A medication that the practice's catalog does not list in the caller's mode returns 422 medication_not_visible, with an issue at prescriptions[n].medicationId; read GET /v1/medications with the same key and practiceId. Other broken order rules return 422 invalid_order, with one issue for each problem. When PerfectRx already holds a different firstName or lastName for the patient, the order is still accepted: a Live order stays submitted until staff correct the name with PerfectRx, and a Test order fails with a failureReason. Live orders require Live access on the practice and its platform. A Live order needs its payer's default payment method (a card or a US bank account) or account credit that covers the order, or it returns 409 payment_method_required; the platform pays for its practices. A payer that Affinity bills on one invoice for its shipped Live orders needs neither.
 </dd>
 </dl>
 </dd>
@@ -882,7 +1213,10 @@ Takes the same filters as List orders (GET /v1/orders) in a JSON body, so patien
 <dd>
 
 ```typescript
-await client.orders.search();
+await client.orders.search({
+    limit: 25,
+    query: "Jane Doe"
+});
 
 ```
 </dd>
@@ -995,7 +1329,7 @@ await client.orders.get({
 <dl>
 <dd>
 
-200 with status cancelled when the cancel is confirmed. 202 with cancelRequestedAt when the pharmacy has not confirmed yet: you get order.cancelled when it confirms, or, when it refuses, cancelRequestedAt becomes null and you get order.updated. If an earlier ask may have reached the pharmacy, a refusal keeps cancelRequestedAt and sends no event until the pharmacy ends the order (order.cancelled or order.shipped). 409 cannot_cancel when the order is shipped, delivered or failed. 409 cancel_refused when the pharmacy refused the cancel, or when Affinity could not reach the pharmacy; only the second says to retry with a new Idempotency-Key.
+200 with status cancelled when the cancel is confirmed. 202 with cancelRequestedAt when the pharmacy has not confirmed yet: you get order.cancelled when it confirms, or, when it refuses, cancelRequestedAt becomes null and you get order.updated. If an earlier ask may have reached the pharmacy, a refusal keeps cancelRequestedAt and sends no event until the pharmacy ends the order (order.cancelled or order.shipped). 200 with another status when the pharmacy cancelled only the prescriptions that had not shipped: read prescriptions[].status. 409 cannot_cancel when the order is shipped, delivered or failed. 409 cancel_refused when the pharmacy refused the cancel, or when Affinity could not reach the pharmacy; only the second says to retry with a new Idempotency-Key.
 </dd>
 </dl>
 </dd>
@@ -1137,7 +1471,7 @@ const response = page.response;
 <dl>
 <dd>
 
-Platforms only. Name, phone and address are required. The practice starts in Test; `liveEnabled: true` also allows new Live orders, which needs a platform with Live access and a Live caller: a Live key, or a session in Live mode. Turning Live off later preserves access to existing records. A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.
+Platforms only. Name, phone and address are required. The practice starts in Test; `liveEnabled: true` also allows new Live orders, which needs a platform with Live access and a Live key. Turning Live off later preserves access to existing records. A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.
 </dd>
 </dl>
 </dd>
@@ -1154,14 +1488,16 @@ Platforms only. Name, phone and address are required. The practice starts in Tes
 ```typescript
 await client.practices.create({
     idempotencyKey: "Idempotency-Key",
+    externalId: "practice-42",
     address: {
-        line1: "line1",
-        city: "city",
-        state: "state",
-        postalCode: "postalCode"
+        line1: "200 Example Ave",
+        line2: "Suite 4",
+        city: "Austin",
+        state: "TX",
+        postalCode: "78701"
     },
-    name: "name",
-    phone: "+15125550100"
+    name: "Example Practice",
+    phone: "+15125550123"
 });
 
 ```
@@ -1275,7 +1611,7 @@ await client.practices.get({
 <dl>
 <dd>
 
-`liveEnabled` allows or refuses new Live orders. Existing records, cancellation, webhooks and billing keep working. Only its platform changes it; enabling requires platform Live access, and either change needs a Live caller: a Live key (403 live_key_required otherwise) or a session in Live mode (403 live_mode_required otherwise). Live orders send `name`, `phone` and `address` to the pharmacy, so a practice with Live access changes them only in Live mode, with a Live key or a session in Live mode (403 live_mode_required otherwise). A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.
+`liveEnabled` allows or refuses new Live orders. Existing records, cancellation, webhooks and billing keep working. Only its platform changes it; enabling requires platform Live access, and either change needs a Live key (403 live_key_required otherwise). Live orders send `name`, `phone` and `address` to the pharmacy, so a practice with Live access changes them only with a Live key (403 live_mode_required otherwise). A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.
 </dd>
 </dl>
 </dd>
@@ -1292,7 +1628,13 @@ await client.practices.get({
 ```typescript
 await client.practices.update({
     idempotencyKey: "Idempotency-Key",
-    practiceId: "prac_01j2y8m6jcc9tt24af5pw9x1bc"
+    practiceId: "prac_01j2y8m6jcc9tt24af5pw9x1bc",
+    address: {
+        line1: "5 Oak Ave",
+        city: "Dallas",
+        state: "TX",
+        postalCode: "75201"
+    }
 });
 
 ```

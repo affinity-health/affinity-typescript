@@ -14,6 +14,8 @@ export type WebhookEvent =
     | Affinity.WebhookEvent.PrescriptionCancelled
     | Affinity.WebhookEvent.ConsultApproved
     | Affinity.WebhookEvent.ConsultDeclined
+    | Affinity.WebhookEvent.ConsultMessageCreated
+    | Affinity.WebhookEvent.ConsultMessageUpdated
     | Affinity.WebhookEvent.WebhookEndpointTest;
 
 export namespace WebhookEvent {
@@ -59,6 +61,14 @@ export namespace WebhookEvent {
 
     export interface ConsultDeclined extends Affinity.ConsultEvent {
         type: "consult.declined";
+    }
+
+    export interface ConsultMessageCreated extends Affinity.ConsultMessageEvent {
+        type: "consult.message.created";
+    }
+
+    export interface ConsultMessageUpdated extends Affinity.ConsultMessageEvent {
+        type: "consult.message.updated";
     }
 
     export interface WebhookEndpointTest extends Affinity.WebhookEndpointTestEvent {

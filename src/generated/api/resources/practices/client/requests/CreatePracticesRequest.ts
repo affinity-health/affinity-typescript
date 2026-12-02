@@ -6,14 +6,16 @@ import type * as Affinity from "../../../../index.js";
  * @example
  *     {
  *         idempotencyKey: "Idempotency-Key",
+ *         externalId: "practice-42",
  *         address: {
- *             line1: "line1",
- *             city: "city",
- *             state: "state",
- *             postalCode: "postalCode"
+ *             line1: "200 Example Ave",
+ *             line2: "Suite 4",
+ *             city: "Austin",
+ *             state: "TX",
+ *             postalCode: "78701"
  *         },
- *         name: "name",
- *         phone: "+15125550100"
+ *         name: "Example Practice",
+ *         phone: "+15125550123"
  *     }
  */
 export interface CreatePracticesRequest {
@@ -23,7 +25,7 @@ export interface CreatePracticesRequest {
     externalId?: string | null;
     address: Affinity.PracticeAddressInput;
     liveEnabled?: boolean;
-    /** The practice name. PerfectRx prints it: use Windows-1252 characters, without < or >. */
+    /** The practice name, 100 characters or fewer. A longer name returns 422 invalid_practice_text. PerfectRx prints it: use Windows-1252 characters, without < or >. PerfectRx receives another letter as its base letter, such as l for ł. Another character returns 422 invalid_practice_text. */
     name: string;
     /** A US phone number: 10 digits, with or without +1 or 1 before them. Spaces, dashes, dots and parentheses are allowed, such as (512) 555-0100. Affinity stores and returns +15125550100. The area code and the 3 digits after it start with 2 to 9; a number with 0 or 1 there returns 422 with the field in issues. */
     phone: string;

@@ -5,7 +5,7 @@ import type * as Affinity from "../index.js";
 export interface Consult {
     /** The public record identifier. */
     id: string;
-    /** waiting until a clinician decides; then approved, with orderId, or declined, with declineReason. Both are final. */
+    /** waiting until a clinician decides; then approved, with orderId, or declined, with declineReason. Both are final. New values may be added: treat a value you do not know as not final, and read the consult again later. */
     status: Consult.Status;
     /** Your consult identifier as filed, or null when none was sent. */
     externalConsultId: string | null;
@@ -26,11 +26,13 @@ export interface Consult {
     declineReason: string | null;
     /** What the clinician changed when approving; empty when approved as proposed or not approved. */
     changes: Affinity.ConsultChange[];
-    /** That the network has messaged the patient and whose reply it waits on, or null before the first message. */
+    /** Who talks to the patient about the clinician's messages, as filed: affinity (Affinity emails and texts the patient) or platform (your app shows the conversation; Affinity never contacts the patient). New values may be added: treat a value you do not know as affinity, and do not show the conversation in your app. */
+    patientContact: Consult.PatientContact;
+    /** That the conversation has a message, from the network or the patient, and whose reply it waits on, or null before the first message. */
     patientMessages: Affinity.ConsultPatientMessages | null;
     /** When the consult was filed. */
     createdAt: string;
-    /** When the network last changed the consult: filing, each step of its review (a clinician taking, releasing or handing it off, or waiting on the patient's reply) and the decision. A new message alone does not change it: read patientMessages. */
+    /** When a field of the consult last changed: filing, the decision (status, orderId, declineReason, changes and decidedAt) and the conversation's newest message (patientMessages). A clinician's review steps that change no field, such as taking or releasing the consult, do not change it. */
     updatedAt: string;
     /** When the clinician decided, or null until then. */
     decidedAt: string | null;
@@ -39,7 +41,7 @@ export interface Consult {
 }
 
 export namespace Consult {
-    /** waiting until a clinician decides; then approved, with orderId, or declined, with declineReason. Both are final. */
+    /** waiting until a clinician decides; then approved, with orderId, or declined, with declineReason. Both are final. New values may be added: treat a value you do not know as not final, and read the consult again later. */
     export const Status = {
         Waiting: "waiting",
         Approved: "approved",
@@ -54,4 +56,11 @@ export namespace Consult {
         /** The name. */
         name: string;
     }
+
+    /** Who talks to the patient about the clinician's messages, as filed: affinity (Affinity emails and texts the patient) or platform (your app shows the conversation; Affinity never contacts the patient). New values may be added: treat a value you do not know as affinity, and do not show the conversation in your app. */
+    export const PatientContact = {
+        Affinity: "affinity",
+        Platform: "platform",
+    } as const;
+    export type PatientContact = (typeof PatientContact)[keyof typeof PatientContact];
 }

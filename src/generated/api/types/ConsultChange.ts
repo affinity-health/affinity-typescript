@@ -6,20 +6,21 @@
 export interface ConsultChange {
     /** The prescription's index in prescriptions, from 0. */
     prescription: number;
-    /** The field the clinician changed. */
+    /** The field the clinician changed. New values may be added: show a change of a field you do not know with its from and to text, and read the order for what was signed. */
     field: ConsultChange.Field;
-    /** The proposed value, as text: 30 for a quantity. */
+    /** The proposed value, as text: 30 for a quantity. Empty for a compounding reason when none was sent. */
     from: string;
-    /** The value the clinician approved, as text. */
+    /** The value the clinician approved, as text. Empty for a compounding reason when the clinician removed it. */
     to: string;
 }
 
 export namespace ConsultChange {
-    /** The field the clinician changed. */
+    /** The field the clinician changed. New values may be added: show a change of a field you do not know with its from and to text, and read the order for what was signed. */
     export const Field = {
         Quantity: "quantity",
         Refills: "refills",
         Directions: "directions",
+        CompoundingReason: "compoundingReason",
     } as const;
     export type Field = (typeof Field)[keyof typeof Field];
 }

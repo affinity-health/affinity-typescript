@@ -27,7 +27,7 @@ export class FeedbackClient {
     }
 
     /**
-     * Send feedback without credentials, or with an API key to include its organization and mode. Do not include patient information. API-key callers are limited to 10 submissions per hour per key. Anonymous callers are limited to 10 submissions per hour per IP address. A 429 response includes Retry-After in seconds.
+     * Send feedback without credentials, or with an API key to include its organization and mode. Do not include patient information. Anonymous callers are limited to 100 submissions per hour per IP address. API-key callers have no submission cap; like every API-key request, they share the per-key request rate. A 429 response includes Retry-After in seconds.
      *
      * @param {Affinity.CreateFeedbackRequest} request
      * @param {FeedbackClient.RequestOptions} requestOptions - Request-specific configuration.

@@ -1,7 +1,7 @@
 import type * as Affinity from "./generated/api/index.js";
 
 /** The API version of the events this SDK's types describe. */
-export const affinityWebhookApiVersion = "2026-10-28" as const;
+export const affinityWebhookApiVersion = "2026-11-01" as const;
 export const affinityWebhookSignatureHeader = "Affinity-Signature" as const;
 export const affinityWebhookEventIdHeader = "Affinity-Event-Id" as const;
 
@@ -9,6 +9,8 @@ export const affinityWebhookEventIdHeader = "Affinity-Event-Id" as const;
 export const affinityWebhookEventTypes = [
   "consult.approved",
   "consult.declined",
+  "consult.message.created",
+  "consult.message.updated",
   "order.cancelled",
   "order.delivered",
   "order.failed",

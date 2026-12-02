@@ -106,6 +106,8 @@ export async function POST(request: Request) {
       break;
     case "consult.approved":
     case "consult.declined":
+    case "consult.message.created":
+    case "consult.message.updated":
     case "prescription.cancelled":
     case "prescription.failed":
     case "webhook_endpoint.test":

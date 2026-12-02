@@ -152,7 +152,7 @@ export class PracticesClient {
     }
 
     /**
-     * Platforms only. Name, phone and address are required. The practice starts in Test; `liveEnabled: true` also allows new Live orders, which needs a platform with Live access and a Live caller: a Live key, or a session in Live mode. Turning Live off later preserves access to existing records. A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.
+     * Platforms only. Name, phone and address are required. The practice starts in Test; `liveEnabled: true` also allows new Live orders, which needs a platform with Live access and a Live key. Turning Live off later preserves access to existing records. A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.
      *
      * @param {Affinity.CreatePracticesRequest} request
      * @param {PracticesClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -174,14 +174,16 @@ export class PracticesClient {
      * @example
      *     await client.practices.create({
      *         idempotencyKey: "Idempotency-Key",
+     *         externalId: "practice-42",
      *         address: {
-     *             line1: "line1",
-     *             city: "city",
-     *             state: "state",
-     *             postalCode: "postalCode"
+     *             line1: "200 Example Ave",
+     *             line2: "Suite 4",
+     *             city: "Austin",
+     *             state: "TX",
+     *             postalCode: "78701"
      *         },
-     *         name: "name",
-     *         phone: "+15125550100"
+     *         name: "Example Practice",
+     *         phone: "+15125550123"
      *     })
      */
     public create(
@@ -390,7 +392,7 @@ export class PracticesClient {
     }
 
     /**
-     * `liveEnabled` allows or refuses new Live orders. Existing records, cancellation, webhooks and billing keep working. Only its platform changes it; enabling requires platform Live access, and either change needs a Live caller: a Live key (403 live_key_required otherwise) or a session in Live mode (403 live_mode_required otherwise). Live orders send `name`, `phone` and `address` to the pharmacy, so a practice with Live access changes them only in Live mode, with a Live key or a session in Live mode (403 live_mode_required otherwise). A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.
+     * `liveEnabled` allows or refuses new Live orders. Existing records, cancellation, webhooks and billing keep working. Only its platform changes it; enabling requires platform Live access, and either change needs a Live key (403 live_key_required otherwise). Live orders send `name`, `phone` and `address` to the pharmacy, so a practice with Live access changes them only with a Live key (403 live_mode_required otherwise). A retry with the same key and body returns the stored first response, even if the practice has changed. Use GET /v1/practices/{practiceId} to read the current practice.
      *
      * @param {Affinity.UpdatePracticesRequest} request
      * @param {PracticesClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -412,7 +414,13 @@ export class PracticesClient {
      * @example
      *     await client.practices.update({
      *         idempotencyKey: "Idempotency-Key",
-     *         practiceId: "prac_01j2y8m6jcc9tt24af5pw9x1bc"
+     *         practiceId: "prac_01j2y8m6jcc9tt24af5pw9x1bc",
+     *         address: {
+     *             line1: "5 Oak Ave",
+     *             city: "Dallas",
+     *             state: "TX",
+     *             postalCode: "75201"
+     *         }
      *     })
      */
     public update(

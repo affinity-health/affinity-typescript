@@ -19,4 +19,6 @@ export interface ListConsultsRequest {
     practiceId?: string;
     /** Match the external consult ID exactly, including case. Combine with practiceId when your platform reuses IDs across practices. */
     externalConsultId?: string;
+    /** Return consults whose updatedAt is strictly later than this ISO 8601 timestamp. Sorting stays by creation time and ID. Keep this cutoff unchanged while paging. */
+    updatedAfter?: string;
 }

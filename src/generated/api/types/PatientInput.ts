@@ -7,7 +7,7 @@ import type * as Affinity from "../index.js";
  */
 export interface PatientInput {
     address: Affinity.AddressInput;
-    /** The reported allergies. Send `[]` when the patient reports no new allergies. */
+    /** The reported allergies. Send `[]` when the patient reports no known allergies. The list replaces the saved patient's allergies, so send every allergy, not only new ones. */
     allergies: PatientInput.Allergies.Item[];
     /** A real calendar date in YYYY-MM-DD format, with a year from 1900 through 2099, today or earlier in UTC. Surrounding spaces are removed. */
     dateOfBirth: string;
@@ -23,7 +23,7 @@ export interface PatientInput {
     middleName?: (string | null) | undefined;
     /** A US phone number: 10 digits, with or without +1 or 1 before them. Spaces, dashes, dots and parentheses are allowed, such as (512) 555-0100. Affinity stores and returns +15125550100. The area code and the 3 digits after it start with 2 to 9; a number with 0 or 1 there returns 422 with the field in issues. */
     phone: string;
-    /** Send this patient shipping updates: on its way, out for delivery, delivered, and a delivery problem. Omit it, or send null, to keep the patient's current setting. A new patient starts with it off. */
+    /** Send this patient shipping updates: on its way, out for delivery, delivered, and a delivery problem. Send false to turn them off. Omit it, or send null, to keep the patient's current setting; a new patient starts with it off. If your organization turns on Shipping updates for new orders in the dashboard's Settings, an order that omits it turns the updates on: for a consult, the order its approval creates. Each email has a link that lets the patient stop the updates. After a stop, Affinity keeps this setting but sends no update until the patient starts them again from that link. */
     shippingUpdates?: (boolean | null) | undefined;
     /** When the patient agreed to get text messages. Send null when the patient has not agreed, or withdrew. Omit it to keep the patient's current setting. A new patient starts with null. */
     smsConsentAt?: (string | null) | undefined;

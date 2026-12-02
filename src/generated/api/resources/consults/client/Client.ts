@@ -27,7 +27,7 @@ export class ConsultsClient {
     }
 
     /**
-     * List the consults accessible to your API key in the current mode, newest first. Each row is the consult without its intake answers: read one consult for those. externalConsultId matches exactly, including case. Keep filters fixed while paging.
+     * List the consults accessible to your API key in the current mode, newest first. Each row is the consult without its intake answers: read one consult for those. externalConsultId matches exactly, including case. `updatedAfter` accepts an ISO 8601 timestamp with a timezone and returns strictly later updates. Keep filters fixed while paging. Creation time and the consult ID determine cursor order, even when updatedAt changes.
      *
      * @param {Affinity.ListConsultsRequest} request
      * @param {ConsultsClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -53,13 +53,14 @@ export class ConsultsClient {
     ): Promise<core.Page<Affinity.Consult, Affinity.ConsultList>> {
         const list = core.HttpResponsePromise.interceptFunction(
             async (request: Affinity.ListConsultsRequest): Promise<core.WithRawResponse<Affinity.ConsultList>> => {
-                const { limit, startingAfter, status, practiceId, externalConsultId } = request;
+                const { limit, startingAfter, status, practiceId, externalConsultId, updatedAfter } = request;
                 const _queryParams: Record<string, unknown> = {
                     limit,
                     startingAfter,
                     status: status != null ? status : undefined,
                     practiceId,
                     externalConsultId,
+                    updatedAfter: updatedAfter != null ? updatedAfter : undefined,
                 };
                 const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
                 const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
@@ -154,7 +155,7 @@ export class ConsultsClient {
     }
 
     /**
-     * Files the patient's proposed prescriptions and intake for a clinician of the network that reviews your platform's consults in this mode. Only a platform API key files consults: another key returns 403 forbidden, and a platform with no network linked in the key's mode returns 403 network_not_linked. The prescriptions are checked as a signed order with the same lines would be now (catalog, quantities, refills, requirements, shipping and price), so the consult is refused now for what its order would be refused for. A medication that the practice's catalog does not list in the key's mode returns 422 medication_not_visible. Every other broken rule returns one 422 invalid_order with one issue for each problem: an empty answer, a repeated intake id, a schedule rule, a patient in one of the network's live-visit states (live_visit_required at patient.address.state), each missing required answer (required at intake, naming the id) and the order's own rules. A Live consult needs its payer's payment method or covering credit, or it returns 409 payment_method_required. Send an Idempotency-Key: a retry with the same key and body returns the consult with its current status and 200; the same key with a different body returns 409 idempotency_key_reused. A used externalConsultId returns 409 consult_already_exists with data.consultId. In Test mode, a first prescription's notes that start with test_consult_approve or test_consult_decline make a test clinician approve or decline the consult at once; Live never does this. A clinician decides a Live consult, and the consult.approved or consult.declined event tells you.
+     * Files the patient's proposed prescriptions and intake for a clinician of the network that reviews your platform's consults in this mode. Only a platform API key files consults: another key returns 403 forbidden, and a platform with no network linked in the key's mode returns 403 network_not_linked. The prescriptions are checked as a signed order with the same lines would be now (catalog, quantities, refills, requirements, shipping and price), so the consult is refused now for what its order would be refused for. A medication that the practice's catalog does not list in the key's mode returns 422 medication_not_visible. Every other broken rule returns one 422 invalid_order with one issue for each problem: an empty answer, a repeated intake id, a schedule rule, a patient in one of the network's blocked states (live_visit_required at patient.address.state) and the order's own rules. Affinity requires no intake question: the clinician reads the answers you send. A Live consult whose payer pays each order itself needs that payer's payment method or credit that covers the order, or it returns 409 payment_method_required; a payer that Affinity bills by invoice needs neither. Send an Idempotency-Key: a retry with the same key and body returns the consult with its current status and 200; the same key with a different body returns 409 idempotency_key_reused. A used externalConsultId returns 409 consult_already_exists with data.consultId. In Test mode, a first prescription's notes that start with test_consult_approve or test_consult_decline make a test clinician approve or decline the consult at once; Live never does this. A clinician decides a Live consult, and the consult.approved or consult.declined event tells you.
      *
      * @param {Affinity.ConsultInput} request
      * @param {ConsultsClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -613,6 +614,626 @@ export class ConsultsClient {
             _response.rawResponse,
             "GET",
             "/v1/consults/{consultId}/prescription",
+        );
+    }
+
+    /**
+     * The conversation of a consult filed with patientContact platform, newest message first: the clinician's and the care team's messages, and the patient's that you posted. nextCursor reads the older page. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.
+     *
+     * @param {Affinity.ListMessagesConsultsRequest} request
+     * @param {ConsultsClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Affinity.BadRequestError}
+     * @throws {@link Affinity.UnauthorizedError}
+     * @throws {@link Affinity.ForbiddenError}
+     * @throws {@link Affinity.NotFoundError}
+     * @throws {@link Affinity.ConflictError}
+     * @throws {@link Affinity.TooManyRequestsError}
+     * @throws {@link Affinity.InternalServerError}
+     * @throws {@link Affinity.ServiceUnavailableError}
+     * @throws {@link errors.AffinityError}
+     * @throws {@link errors.AffinityTimeoutError}
+     *
+     * @example
+     *     await client.consults.listMessages({
+     *         consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc"
+     *     })
+     */
+    public listMessages(
+        request: Affinity.ListMessagesConsultsRequest,
+        requestOptions?: ConsultsClient.RequestOptions,
+    ): core.HttpResponsePromise<Affinity.ConsultMessageList> {
+        return core.HttpResponsePromise.fromPromise(this.__listMessages(request, requestOptions));
+    }
+
+    private async __listMessages(
+        request: Affinity.ListMessagesConsultsRequest,
+        requestOptions?: ConsultsClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Affinity.ConsultMessageList>> {
+        const { consultId, limit, startingAfter } = request;
+        const _queryParams: Record<string, unknown> = {
+            limit,
+            startingAfter,
+        };
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            mergeOnlyDefinedHeaders({ "Affinity-Version": requestOptions?.affinityVersion ?? "2026-11-01" }),
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.AffinityEnvironment.Default,
+                `v1/consults/${core.url.encodePathParam(consultId, errors.AffinityError)}/messages`,
+            ),
+            method: "GET",
+            headers: _headers,
+            queryString: core.url
+                .queryBuilder()
+                .addMany(_queryParams)
+                .mergeAdditional(requestOptions?.queryParams)
+                .build(),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Affinity.ConsultMessageList, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 400:
+                    throw new Affinity.BadRequestError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 401:
+                    throw new Affinity.UnauthorizedError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 403:
+                    throw new Affinity.ForbiddenError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 404:
+                    throw new Affinity.NotFoundError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 409:
+                    throw new Affinity.ConflictError(
+                        _response.error.body as Affinity.Problem409,
+                        _response.rawResponse,
+                    );
+                case 429:
+                    throw new Affinity.TooManyRequestsError(
+                        _response.error.body as Affinity.Problem429,
+                        _response.rawResponse,
+                    );
+                case 500:
+                    throw new Affinity.InternalServerError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 503:
+                    throw new Affinity.ServiceUnavailableError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.AffinityError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "GET",
+            "/v1/consults/{consultId}/messages",
+        );
+    }
+
+    /**
+     * Posts what your patient wrote in your app, as the patient: text, files or both. Post only what the patient wrote after your app signed them in; Affinity records each post with your API key. The clinician sees it as the patient's reply, and the consult's patientMessages.awaiting becomes network. A body that does not match the schema returns 400 invalid_request. A message with neither text nor a file, a file that is not the patient's checked upload in this consult, one sent before, or one listed twice returns 422 invalid_message, and each of its issues names the field: body, attachments[i] or attachments. Send a new Idempotency-Key for each message: a retry with the same key and body returns 200 with the same message, and the same key with another body, or a key the care team used on this consult, returns 409 idempotency_key_reused. No event is sent for the patient's own messages. In Test mode, a body that starts with test_care_team_reply gets a reply from a test clinician (authorName Test Clinician) in the same request, with its consult.message.created event, unless the care team already sent 250 messages; a retry writes no second reply, and Live never does this. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.
+     *
+     * @param {Affinity.ConsultMessageInput} request
+     * @param {ConsultsClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Affinity.BadRequestError}
+     * @throws {@link Affinity.UnauthorizedError}
+     * @throws {@link Affinity.ForbiddenError}
+     * @throws {@link Affinity.NotFoundError}
+     * @throws {@link Affinity.ConflictError}
+     * @throws {@link Affinity.ContentTooLargeError}
+     * @throws {@link Affinity.UnsupportedMediaTypeError}
+     * @throws {@link Affinity.UnprocessableEntityError}
+     * @throws {@link Affinity.TooManyRequestsError}
+     * @throws {@link Affinity.InternalServerError}
+     * @throws {@link Affinity.ServiceUnavailableError}
+     * @throws {@link errors.AffinityError}
+     * @throws {@link errors.AffinityTimeoutError}
+     *
+     * @example
+     *     await client.consults.createMessage({
+     *         idempotencyKey: "Idempotency-Key",
+     *         consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc"
+     *     })
+     */
+    public createMessage(
+        request: Affinity.ConsultMessageInput,
+        requestOptions?: ConsultsClient.RequestOptions,
+    ): core.HttpResponsePromise<Affinity.ConsultMessage> {
+        return core.HttpResponsePromise.fromPromise(this.__createMessage(request, requestOptions));
+    }
+
+    private async __createMessage(
+        request: Affinity.ConsultMessageInput,
+        requestOptions?: ConsultsClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Affinity.ConsultMessage>> {
+        const { consultId, idempotencyKey, ..._body } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            mergeOnlyDefinedHeaders({
+                "Idempotency-Key": idempotencyKey,
+                "Affinity-Version": requestOptions?.affinityVersion ?? "2026-11-01",
+            }),
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.AffinityEnvironment.Default,
+                `v1/consults/${core.url.encodePathParam(consultId, errors.AffinityError)}/messages`,
+            ),
+            method: "POST",
+            headers: _headers,
+            contentType: "application/json",
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            requestType: "json",
+            body: mergeAdditionalBodyParameters(_body, requestOptions?.additionalBodyParameters),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Affinity.ConsultMessage, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 400:
+                    throw new Affinity.BadRequestError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 401:
+                    throw new Affinity.UnauthorizedError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 403:
+                    throw new Affinity.ForbiddenError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 404:
+                    throw new Affinity.NotFoundError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 409:
+                    throw new Affinity.ConflictError(
+                        _response.error.body as Affinity.Problem409,
+                        _response.rawResponse,
+                    );
+                case 413:
+                    throw new Affinity.ContentTooLargeError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 415:
+                    throw new Affinity.UnsupportedMediaTypeError(
+                        _response.error.body as unknown,
+                        _response.rawResponse,
+                    );
+                case 422:
+                    throw new Affinity.UnprocessableEntityError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 429:
+                    throw new Affinity.TooManyRequestsError(
+                        _response.error.body as Affinity.Problem429,
+                        _response.rawResponse,
+                    );
+                case 500:
+                    throw new Affinity.InternalServerError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 503:
+                    throw new Affinity.ServiceUnavailableError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.AffinityError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "POST",
+            "/v1/consults/{consultId}/messages",
+        );
+    }
+
+    /**
+     * One message, as consult.message.created and consult.message.updated name it. A message of another consult returns 404 not_found. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.
+     *
+     * @param {Affinity.GetMessageConsultsRequest} request
+     * @param {ConsultsClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Affinity.BadRequestError}
+     * @throws {@link Affinity.UnauthorizedError}
+     * @throws {@link Affinity.ForbiddenError}
+     * @throws {@link Affinity.NotFoundError}
+     * @throws {@link Affinity.ConflictError}
+     * @throws {@link Affinity.TooManyRequestsError}
+     * @throws {@link Affinity.InternalServerError}
+     * @throws {@link Affinity.ServiceUnavailableError}
+     * @throws {@link errors.AffinityError}
+     * @throws {@link errors.AffinityTimeoutError}
+     *
+     * @example
+     *     await client.consults.getMessage({
+     *         consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc",
+     *         messageId: "msg_01j2y8m6jcc9tt24af5pw9x1bc"
+     *     })
+     */
+    public getMessage(
+        request: Affinity.GetMessageConsultsRequest,
+        requestOptions?: ConsultsClient.RequestOptions,
+    ): core.HttpResponsePromise<Affinity.ConsultMessage> {
+        return core.HttpResponsePromise.fromPromise(this.__getMessage(request, requestOptions));
+    }
+
+    private async __getMessage(
+        request: Affinity.GetMessageConsultsRequest,
+        requestOptions?: ConsultsClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Affinity.ConsultMessage>> {
+        const { consultId, messageId } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            mergeOnlyDefinedHeaders({ "Affinity-Version": requestOptions?.affinityVersion ?? "2026-11-01" }),
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.AffinityEnvironment.Default,
+                `v1/consults/${core.url.encodePathParam(consultId, errors.AffinityError)}/messages/${core.url.encodePathParam(messageId, errors.AffinityError)}`,
+            ),
+            method: "GET",
+            headers: _headers,
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Affinity.ConsultMessage, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 400:
+                    throw new Affinity.BadRequestError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 401:
+                    throw new Affinity.UnauthorizedError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 403:
+                    throw new Affinity.ForbiddenError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 404:
+                    throw new Affinity.NotFoundError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 409:
+                    throw new Affinity.ConflictError(
+                        _response.error.body as Affinity.Problem409,
+                        _response.rawResponse,
+                    );
+                case 429:
+                    throw new Affinity.TooManyRequestsError(
+                        _response.error.body as Affinity.Problem429,
+                        _response.rawResponse,
+                    );
+                case 500:
+                    throw new Affinity.InternalServerError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 503:
+                    throw new Affinity.ServiceUnavailableError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.AffinityError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "GET",
+            "/v1/consults/{consultId}/messages/{messageId}",
+        );
+    }
+
+    /**
+     * Starts one upload of a photo or PDF the patient sent in your app. PUT the bytes to upload.url with upload.headers within 10 minutes, then check the upload, then post it on a message. JPEG, PNG and GIF up to 10 MiB and PDF up to 25 MiB; a larger file returns 400 invalid_request at byteSize. An upload never sent is deleted after a day. No Idempotency-Key: a retry starts another upload. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.
+     *
+     * @param {Affinity.ConsultAttachmentInput} request
+     * @param {ConsultsClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Affinity.BadRequestError}
+     * @throws {@link Affinity.UnauthorizedError}
+     * @throws {@link Affinity.ForbiddenError}
+     * @throws {@link Affinity.NotFoundError}
+     * @throws {@link Affinity.ConflictError}
+     * @throws {@link Affinity.ContentTooLargeError}
+     * @throws {@link Affinity.UnsupportedMediaTypeError}
+     * @throws {@link Affinity.TooManyRequestsError}
+     * @throws {@link Affinity.InternalServerError}
+     * @throws {@link Affinity.ServiceUnavailableError}
+     * @throws {@link errors.AffinityError}
+     * @throws {@link errors.AffinityTimeoutError}
+     *
+     * @example
+     *     await client.consults.createAttachment({
+     *         consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc",
+     *         fileName: "fileName",
+     *         contentType: "image/jpeg",
+     *         byteSize: 1
+     *     })
+     */
+    public createAttachment(
+        request: Affinity.ConsultAttachmentInput,
+        requestOptions?: ConsultsClient.RequestOptions,
+    ): core.HttpResponsePromise<Affinity.ConsultAttachmentUpload> {
+        return core.HttpResponsePromise.fromPromise(this.__createAttachment(request, requestOptions));
+    }
+
+    private async __createAttachment(
+        request: Affinity.ConsultAttachmentInput,
+        requestOptions?: ConsultsClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Affinity.ConsultAttachmentUpload>> {
+        const { consultId, ..._body } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            mergeOnlyDefinedHeaders({ "Affinity-Version": requestOptions?.affinityVersion ?? "2026-11-01" }),
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.AffinityEnvironment.Default,
+                `v1/consults/${core.url.encodePathParam(consultId, errors.AffinityError)}/attachments`,
+            ),
+            method: "POST",
+            headers: _headers,
+            contentType: "application/json",
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            requestType: "json",
+            body: mergeAdditionalBodyParameters(_body, requestOptions?.additionalBodyParameters),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Affinity.ConsultAttachmentUpload, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 400:
+                    throw new Affinity.BadRequestError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 401:
+                    throw new Affinity.UnauthorizedError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 403:
+                    throw new Affinity.ForbiddenError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 404:
+                    throw new Affinity.NotFoundError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 409:
+                    throw new Affinity.ConflictError(
+                        _response.error.body as Affinity.Problem409,
+                        _response.rawResponse,
+                    );
+                case 413:
+                    throw new Affinity.ContentTooLargeError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 415:
+                    throw new Affinity.UnsupportedMediaTypeError(
+                        _response.error.body as unknown,
+                        _response.rawResponse,
+                    );
+                case 429:
+                    throw new Affinity.TooManyRequestsError(
+                        _response.error.body as Affinity.Problem429,
+                        _response.rawResponse,
+                    );
+                case 500:
+                    throw new Affinity.InternalServerError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 503:
+                    throw new Affinity.ServiceUnavailableError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.AffinityError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "POST",
+            "/v1/consults/{consultId}/attachments",
+        );
+    }
+
+    /**
+     * Checks the bytes you sent: they are the declared type and size, and a photo is at most 8192 pixels on a side. A photo is kept without its camera details, such as its location, so its byteSize can become smaller. Returns the attachment once kept, with the kept file's byteSize; a check of a kept file returns it again. 404 not_found: not an upload of this consult's patient, or already sent. 422 attachment_missing: the bytes never arrived. 422 attachment_wrong_type: the bytes are not the declared type. 422 attachment_dimensions_too_large: the photo is too large. A refused upload is deleted: start a new one. 503 service_unavailable: the check is busy, so retry with backoff. Only a platform API key: another key returns 403 forbidden. The consult must be one your key reads with GET /v1/consults/{consultId}, else 404 not_found; a consult filed without patientContact platform returns 409 patient_contact_affinity.
+     *
+     * @param {Affinity.CheckAttachmentConsultsRequest} request
+     * @param {ConsultsClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Affinity.BadRequestError}
+     * @throws {@link Affinity.UnauthorizedError}
+     * @throws {@link Affinity.ForbiddenError}
+     * @throws {@link Affinity.NotFoundError}
+     * @throws {@link Affinity.ConflictError}
+     * @throws {@link Affinity.ContentTooLargeError}
+     * @throws {@link Affinity.UnprocessableEntityError}
+     * @throws {@link Affinity.TooManyRequestsError}
+     * @throws {@link Affinity.InternalServerError}
+     * @throws {@link Affinity.ServiceUnavailableError}
+     * @throws {@link errors.AffinityError}
+     * @throws {@link errors.AffinityTimeoutError}
+     *
+     * @example
+     *     await client.consults.checkAttachment({
+     *         consultId: "cns_01j2y8m6jcc9tt24af5pw9x1bc",
+     *         attachmentId: "att_01j2y8m6jcc9tt24af5pw9x1bc"
+     *     })
+     */
+    public checkAttachment(
+        request: Affinity.CheckAttachmentConsultsRequest,
+        requestOptions?: ConsultsClient.RequestOptions,
+    ): core.HttpResponsePromise<Affinity.ConsultAttachment> {
+        return core.HttpResponsePromise.fromPromise(this.__checkAttachment(request, requestOptions));
+    }
+
+    private async __checkAttachment(
+        request: Affinity.CheckAttachmentConsultsRequest,
+        requestOptions?: ConsultsClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Affinity.ConsultAttachment>> {
+        const { consultId, attachmentId } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            mergeOnlyDefinedHeaders({ "Affinity-Version": requestOptions?.affinityVersion ?? "2026-11-01" }),
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.AffinityEnvironment.Default,
+                `v1/consults/${core.url.encodePathParam(consultId, errors.AffinityError)}/attachments/${core.url.encodePathParam(attachmentId, errors.AffinityError)}/check`,
+            ),
+            method: "POST",
+            headers: _headers,
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Affinity.ConsultAttachment, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 400:
+                    throw new Affinity.BadRequestError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 401:
+                    throw new Affinity.UnauthorizedError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 403:
+                    throw new Affinity.ForbiddenError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 404:
+                    throw new Affinity.NotFoundError(_response.error.body as Affinity.Problem, _response.rawResponse);
+                case 409:
+                    throw new Affinity.ConflictError(
+                        _response.error.body as Affinity.Problem409,
+                        _response.rawResponse,
+                    );
+                case 413:
+                    throw new Affinity.ContentTooLargeError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 422:
+                    throw new Affinity.UnprocessableEntityError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 429:
+                    throw new Affinity.TooManyRequestsError(
+                        _response.error.body as Affinity.Problem429,
+                        _response.rawResponse,
+                    );
+                case 500:
+                    throw new Affinity.InternalServerError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                case 503:
+                    throw new Affinity.ServiceUnavailableError(
+                        _response.error.body as Affinity.Problem,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.AffinityError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "POST",
+            "/v1/consults/{consultId}/attachments/{attachmentId}/check",
         );
     }
 }

@@ -4,7 +4,13 @@
  * @example
  *     {
  *         idempotencyKey: "Idempotency-Key",
- *         practiceId: "prac_01j2y8m6jcc9tt24af5pw9x1bc"
+ *         practiceId: "prac_01j2y8m6jcc9tt24af5pw9x1bc",
+ *         address: {
+ *             line1: "5 Oak Ave",
+ *             city: "Dallas",
+ *             state: "TX",
+ *             postalCode: "75201"
+ *         }
  *     }
  */
 export interface UpdatePracticesRequest {
@@ -14,19 +20,19 @@ export interface UpdatePracticesRequest {
     idempotencyKey: string;
     /** Your practice identifier, unique among your platform's active practices. Send null to clear it. Only the platform sets it for a practice it manages; the practice gets 403 platform_only. */
     externalId?: string | null;
-    /** Affinity merges the address parts you send into the saved address. An omitted part keeps its saved value. To move to an address with no suite, send `"line2": null` with the new `line1`, `city`, `state` and `postalCode`. PerfectRx prints it: use Windows-1252 characters, without < or >. Line 1 and line 2 together: 70 characters or fewer. */
+    /** Affinity merges the address parts you send into the saved address. An omitted part keeps its saved value; omit `address` to keep the saved address. A practice keeps an address: null returns 422 practice_contact_required. To move to an address with no suite, send `"line2": null` with the new `line1`, `city`, `state` and `postalCode`. PerfectRx prints it: use Windows-1252 characters, without < or >. PerfectRx receives another letter as its base letter, such as l for ł. Another character returns 422 invalid_practice_text. Line 1 and line 2 together: 70 characters or fewer. Longer lines return 422 invalid_practice_text. */
     address?: UpdatePracticesRequest.Address | null;
     /** Omit it or send null to leave Live unchanged. */
     liveEnabled?: boolean | null;
-    /** The practice name. PerfectRx prints it: use Windows-1252 characters, without < or >. */
+    /** The practice name, 100 characters or fewer. A longer name returns 422 invalid_practice_text. PerfectRx prints it: use Windows-1252 characters, without < or >. PerfectRx receives another letter as its base letter, such as l for ł. Another character returns 422 invalid_practice_text. */
     name?: string;
-    /** A US phone number: 10 digits, with or without +1 or 1 before them. Spaces, dashes, dots and parentheses are allowed, such as (512) 555-0100. Affinity stores and returns +15125550100. The area code and the 3 digits after it start with 2 to 9; a number with 0 or 1 there returns 422 with the field in issues. Empty text counts as null. */
+    /** A US phone number: 10 digits, with or without +1 or 1 before them. Spaces, dashes, dots and parentheses are allowed, such as (512) 555-0100. Affinity stores and returns +15125550100. The area code and the 3 digits after it start with 2 to 9; a number with 0 or 1 there returns 422 with the field in issues. Empty text counts as null. Omit it to keep the saved phone. A practice keeps a phone: null, and so empty text, returns 422 practice_contact_required. */
     phone?: string | null;
 }
 
 export namespace UpdatePracticesRequest {
     export interface Address {
-        /** The street address. Line 1 and line 2 together: 70 characters or fewer. */
+        /** The street address. Line 1 and line 2 together: 70 characters or fewer. Longer lines return 422 invalid_practice_text. */
         line1?: string | undefined;
         /** The apartment or suite. Send null, empty text, N/A, NA, none or - to remove it. See notes, TBD and unknown return 422. An omitted `line2` keeps the saved suite, also when `line1` changes. */
         line2?: (string | null) | undefined;
