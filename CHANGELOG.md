@@ -7,6 +7,41 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-02
+
+Generated from the API `2026-11-01` document that production serves (sha256 `15c977b3…`). Every
+change is additive.
+
+### Added
+
+- Consult messages, for a platform that shows the clinician's conversation in its own app
+  (`patientContact: "platform"`):
+  - `consults.listMessages({ consultId })`: `GET /v1/consults/{consultId}/messages`, with the
+    forward pager.
+  - `consults.getMessage({ consultId, messageId })`: `GET /v1/consults/{consultId}/messages/{messageId}`.
+  - `consults.createMessage({ consultId, idempotencyKey, body, attachments })`:
+    `POST /v1/consults/{consultId}/messages` posts what the patient wrote in your app, as the
+    patient.
+  - `consults.createAttachment({ consultId, fileName, contentType, byteSize })` starts the upload
+    of a patient's file (JPEG, PNG, GIF or PDF) and returns where to upload it;
+    `consults.checkAttachment({ consultId, attachmentId })` checks the uploaded file before a
+    message lists it.
+- The `consult.message.created` and `consult.message.updated` webhook events
+  (`Affinity.ConsultMessageEvent`), in `Affinity.WebhookEvent` and `affinityWebhookEventTypes`.
+- `patientContact` on `Affinity.ConsultInput` and `Affinity.Consult`: `affinity` (the default:
+  Affinity emails and texts the patient) or `platform` (your app shows the conversation).
+- `updatedAfter` on `consults.list`: consults whose `updatedAt` is later than the timestamp, to
+  catch up after missed events.
+- `kit` on `Affinity.ConsultMedication`, and `compoundingReason` as a `field` of
+  `Affinity.ConsultChange`.
+- `Affinity.PrescriberInput.address` accepts null: the order then uses the practice address.
+
+### Changed
+
+- `intake` on `Affinity.ConsultInput` accepts an empty list. Affinity requires no intake question.
+- `affinityWebhookApiVersion` is `2026-11-01`, the version of the events this SDK's types
+  describe. It said `2026-10-28`.
+
 ## [2.3.0] - 2026-11-26
 
 Generated from the API `2026-11-01` document that production serves (sha256 `c7d0c543…`). Every
